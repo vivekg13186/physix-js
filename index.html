@@ -1,0 +1,146 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1, user-scalable=no, viewport-fit=cover" />
+  <title>Physix – Physics Playground</title>
+  <meta name="description" content="A simple physics playground for kids: build, press play, watch it go." />
+  <meta name="theme-color" content="#ffd93d" />
+  <link rel="manifest" href="/manifest.webmanifest" />
+  <link rel="icon" type="image/png" href="/icons/icon-192.png" />
+  <link rel="apple-touch-icon" href="/icons/apple-touch-icon.png" />
+  <meta name="apple-mobile-web-app-capable" content="yes" />
+  <meta name="mobile-web-app-capable" content="yes" />
+</head>
+<body>
+  <header id="topbar">
+    <div class="brand">⚛️ Physix</div>
+    <div class="group" id="play-controls">
+      <button id="btn-play" class="big play" title="Play / Pause (Space)">▶ Play</button>
+      <button id="btn-stop" class="big stop" title="Stop and go back (Esc)" disabled>⏹ Stop</button>
+      <button id="btn-slow" class="toggle" title="Slow motion">🐢<span class="lbl"> Slow</span></button>
+      <button id="btn-gravity" class="toggle on" title="Gravity on/off">🌍<span class="lbl"> Gravity</span></button>
+      <button id="btn-trails" class="toggle" title="Show motion trails">✨<span class="lbl"> Trails</span></button>
+      <button id="btn-forces" class="toggle" title="Show the pushes and pulls (forces)">🏹<span class="lbl"> Forces</span></button>
+    </div>
+    <div class="group">
+      <button id="btn-levels" class="challenges" title="Challenges">🏆<span class="lbl"> Challenges</span></button>
+      <button id="btn-help" title="How to play">❓</button>
+      <button id="btn-sound" title="Sound on/off">🔊</button>
+      <button id="btn-undo" title="Undo (Ctrl+Z)">↶</button>
+      <button id="btn-redo" title="Redo (Ctrl+Shift+Z)">↷</button>
+      <select id="sel-template" title="Start from an example">
+        <option value="">📂 Examples</option>
+      </select>
+      <button id="btn-gallery" title="My worlds: save and open">📸<span class="lbl"> My worlds</span></button>
+      <button id="btn-share" title="Share this world">🔗<span class="lbl"> Share</span></button>
+      <button id="btn-install" title="Install as an app" hidden>📲</button>
+      <input id="file-input" type="file" accept=".json,application/json" hidden />
+    </div>
+  </header>
+
+  <aside id="toolbar"></aside>
+
+  <main id="stage">
+    <canvas id="canvas"></canvas>
+    <div id="zoom">
+      <button id="btn-zoom-in" title="Zoom in">＋</button>
+      <button id="btn-zoom-out" title="Zoom out">－</button>
+      <button id="btn-zoom-home" title="Back to start">🏠</button>
+    </div>
+    <div id="hint"></div>
+    <div id="level-banner" hidden></div>
+    <div id="graph" hidden>
+      <div class="graph-head"><span>📈 Speed and height</span><button id="graph-close" title="Close">✕</button></div>
+      <canvas id="graph-canvas"></canvas>
+      <div id="graph-values"></div>
+    </div>
+    <div id="forces-legend" hidden>
+      <span style="color:#e53935">➜ gravity</span><span style="color:#1e88e5">➜ water</span>
+      <span style="color:#fb8c00">➜ rocket</span><span style="color:#43a047">➜ speed</span>
+    </div>
+    <div id="coach" hidden>
+      <div id="coach-text"></div>
+      <div id="coach-dots"></div>
+      <div class="row">
+        <button id="coach-levels" class="challenges" hidden>🏆 Challenges</button>
+        <button id="coach-done" class="play" hidden>Let's go!</button>
+        <button id="coach-skip">Skip</button>
+      </div>
+    </div>
+  </main>
+
+  <aside id="materials">
+    <div class="label">Stuff</div>
+    <div id="material-list"></div>
+  </aside>
+
+  <div id="inspector" hidden>
+    <button data-act="fixed" title="Stick it in place">📌 Stuck</button>
+    <button data-act="follow" title="Camera follows this while playing">🎥 Follow</button>
+    <button data-act="hero" title="The hero has to reach the goal">👑 Hero</button>
+    <button data-act="graph" title="Draw a graph of its speed and height">📈 Graph</button>
+    <button data-act="rotl" title="Turn left">⟲</button>
+    <button data-act="rotr" title="Turn right">⟳</button>
+    <button data-act="color" title="New colour">🎨</button>
+    <button data-act="flip" title="Turn it the other way">🔄 Flip</button>
+    <button data-act="break" title="Snaps if pulled too hard">💥 Breakable</button>
+    <button data-act="do-start" title="When pressed: start its motors and rockets">▶ Starts</button>
+    <button data-act="do-stop" title="When pressed: stop its motors and rockets">⏸ Stops</button>
+    <button data-act="do-flip" title="When pressed: flip their direction">🔄 Flips</button>
+    <button data-act="delete" class="danger" title="Delete">🗑</button>
+  </div>
+
+  <div id="levels" class="modal" hidden>
+    <div class="sheet">
+      <h2>🏆 Challenges</h2>
+      <div id="level-list"></div>
+      <button id="levels-close">Close</button>
+    </div>
+  </div>
+
+  <div id="win" class="modal" hidden>
+    <div class="sheet">
+      <h2>🎉 You did it!</h2>
+      <div id="win-stars"></div>
+      <div class="row">
+        <button id="win-next" class="play">➡️ Next challenge</button>
+        <button id="win-again">🔁 Try again</button>
+        <button id="win-keep">Keep playing</button>
+      </div>
+    </div>
+  </div>
+
+  <div id="gallery" class="modal" hidden>
+    <div class="sheet">
+      <h2>📸 My worlds</h2>
+      <div class="save-row">
+        <input id="world-name" maxlength="40" placeholder="Name your world" />
+        <button id="world-save" class="play">💾 Save this world</button>
+      </div>
+      <div id="world-list"></div>
+      <div class="row">
+        <button id="btn-export" title="Save as a file on this device">⬇️ Download file</button>
+        <button id="btn-import" title="Open a world file">⬆️ Open file</button>
+        <button id="gallery-close">Close</button>
+      </div>
+    </div>
+  </div>
+
+  <div id="share" class="modal" hidden>
+    <div class="sheet">
+      <h2>🔗 Share this world</h2>
+      <canvas id="qr" width="260" height="260"></canvas>
+      <p id="qr-note">Scan with a phone or tablet camera to open it</p>
+      <input id="share-link" readonly />
+      <div class="row">
+        <button id="share-copy" class="play">📋 Copy link</button>
+        <button id="share-native" hidden>📤 Send…</button>
+        <button id="share-close">Close</button>
+      </div>
+    </div>
+  </div>
+
+  <script type="module" src="/src/main.js"></script>
+</body>
+</html>

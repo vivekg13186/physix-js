@@ -1,0 +1,204 @@
+// Shared state and the core actions every other file uses: undo/redo, play/stop, the hint bubble, limits.
+import * as sound from './sound.js';
+import { Physics } from './physics.js';
+import { Camera } from './render.js';
+import { TEMPLATES, clone } from './scene.js';
+
+// ---------------------------------------------------------------- state
+export const STORAGE_KEY = 'physix.scene.v1';
+// true the very first time someone opens Physix in this browser (nothing saved yet)
+export const firstVisit = (() => { try { return !localStorage.getItem(STORAGE_KEY); } catch { return false; } })();
+export const STEP = 1 / 60;
+export const MAX_STEPS_PER_FRAME = 4;  // if a frame was slow, don't try to catch up forever (that makes it slower)
+// Limits keep the app fast on tablets: beyond these, kids get a friendly message instead of a frozen screen.
+export const LIMITS = { bodies: 300, joints: 300, thrusters: 40 };
+export const LIMIT_MSG = {
+  bodies: '🧱 Wow, that is a lot of things! Erase some to make more',
+  joints: '🔗 That is a lot of connections! Erase some to add more',
+  thrusters: '🚀 That is a lot of rockets! Erase some to add more',
+};
+export function roomFor(kind) {
+  const n = kind === 'bodies' ? state.scene.bodies.length - 1 : (state.scene[kind] || []).length;
+  if (n < LIMITS[kind]) return true;
+  flash(LIMIT_MSG[kind]);
+  return false;
+}
+
+export const TOOLS = [
+  { id: 'hand',   icon: '✋', label: 'Move',   key: '1', hint: 'Drag shapes to move them · tap one to change or resize it', runHint: 'Grab things and throw them!' },
+  { id: 'circle', icon: '⚽', label: 'Ball',   key: '2', hint: 'Tap for a ball, or drag to make it bigger' },
+  { id: 'box',    icon: '📦', label: 'Box',    key: '3', hint: 'Tap for a box, or drag to draw one' },
+  { id: 'draw',   icon: '🖍️', label: 'Draw',   key: '4', hint: 'Draw any shape with your finger – it will fall and roll!' },
+  { id: 'pen',    icon: '✏️', label: 'Ramp',   key: '5', hint: 'Draw a ramp, a slide or a bowl (it stays put)' },
+  { id: 'hinge',  icon: '📍', label: 'Pin',    key: '6', hint: 'Tap a shape to pin it – it can still spin around the pin' },
+  { id: 'motor',  icon: '⚙️', label: 'Motor',  key: '7', hint: 'Tap a wheel to make it spin by itself · tap a motor to flip it' },
+  { id: 'glue',   icon: '🧴', label: 'Glue',   key: '8', hint: 'Tap one shape, then the other, to glue them together' },
+  { id: 'spring', icon: '🌀', label: 'Spring', key: '9', hint: 'Drag from one thing to another for a boingy spring' },
+  { id: 'rope',   icon: '🪢', label: 'Rope',   key: '0', hint: 'Drag from one thing to another to tie a rope' },
+  { id: 'rocket', icon: '🚀', label: 'Rocket', key: 'r', hint: 'Drag on a shape in the direction it should fly (tap = up)' },
+  { id: 'water',  icon: '💧', label: 'Water',  key: 'w', hint: 'Drag to fill a pool of water – light things float!' },
+  { id: 'goal',   icon: '🎯', label: 'Goal',   key: 'g', hint: 'Drag to make a goal. Bring the 👑 hero (or anything) into it to win' },
+  { id: 'star',   icon: '⭐', label: 'Star',   key: 's', hint: 'Tap to place a star to collect' },
+  { id: 'button', icon: '🔘', label: 'Button', key: 'b', hint: 'Tap to place a button. Then use 🔌 Wire to connect it to a motor or rocket' },
+  { id: 'wire',   icon: '🔌', label: 'Wire',   key: 'x', hint: 'Tap a 🔘 button, then a ⚙️ motor or 🚀 rocket – the button will control it' },
+  { id: 'eraser', icon: '🧽', label: 'Erase',  key: 'e', hint: 'Tap or swipe over things to erase them' },
+];
+
+export const state = {
+  scene: loadSaved() || TEMPLATES.car.make(),
+  mode: 'edit',          // 'edit' | 'run'
+  paused: false,
+  slow: false,
+  tool: 'hand',
+  material: 'normal',
+  selectedId: null,
+  selectedJointId: null,
+  trailsOn: false,
+  trails: new Map(),     // body id -> { color, points: [{x, y, t}] }
+  time: 0,
+  camHome: null,         // camera before Play, restored on Stop
+  returning: false,
+  preview: null,
+  glueFirst: null,       // first shape picked with the Glue tool: { id, local }
+  wireFirst: null,       // first thing picked with the Wire tool: { kind: 'button' | 'target', id }
+  forcesOn: false,       // show force arrows while playing
+  graphId: null,         // shape whose speed and height are graphed
+  graphData: [],         // [{ t, speed, height }] for the last few seconds
+  collected: new Set(),  // stars picked up during this run
+  won: false,
+  goalTimer: 0,
+  undo: [],
+  redo: [],
+};
+
+export const physics = new Physics();
+export const cam = new Camera();
+export const canvas = document.getElementById('canvas');
+export const ctx = canvas.getContext('2d');
+export const $ = (id) => document.getElementById(id);
+
+// ---------------------------------------------------------------- scene changes
+export function rebuild() { physics.build(state.scene); }
+
+export function save() {
+  try { localStorage.setItem(STORAGE_KEY, JSON.stringify(state.scene)); } catch { /* storage unavailable */ }
+}
+export function loadSaved() {
+  try {
+    const s = JSON.parse(localStorage.getItem(STORAGE_KEY));
+    return s && Array.isArray(s.bodies) ? s : null;
+  } catch { return null; }
+}
+
+// Every edit goes through here so undo/redo + autosave just work.
+export function commit(fn, { rebuildWorld = true } = {}) {
+  state.undo.push(JSON.stringify(state.scene));
+  if (state.undo.length > 200) state.undo.shift();
+  state.redo = [];
+  fn(state.scene);
+  save();
+  if (rebuildWorld) rebuild();
+  updateUI();
+}
+
+export function setScene(scene) { commit((s) => { Object.keys(s).forEach((k) => delete s[k]); Object.assign(s, clone(scene)); }); }
+
+export function undo() {
+  if (state.mode === 'run') stop();
+  if (!state.undo.length) return;
+  state.redo.push(JSON.stringify(state.scene));
+  state.scene = JSON.parse(state.undo.pop());
+  afterHistory();
+}
+export function redo() {
+  if (state.mode === 'run') stop();
+  if (!state.redo.length) return;
+  state.undo.push(JSON.stringify(state.scene));
+  state.scene = JSON.parse(state.redo.pop());
+  afterHistory();
+}
+export function afterHistory() {
+  if (!state.scene.bodies.some((b) => b.id === state.selectedId)) state.selectedId = null;
+  if (!findJoint(state.selectedJointId) && !findRocket(state.selectedJointId)) state.selectedJointId = null;
+  save(); rebuild(); updateUI();
+}
+
+export const findBody = (id) => state.scene.bodies.find((b) => b.id === id);
+
+export function removeBody(scene, id) {
+  if (scene.followId === id) scene.followId = null;
+  scene.bodies = scene.bodies.filter((b) => b.id !== id);
+  scene.joints = scene.joints.filter((j) => j.a !== id && j.b !== id);
+  scene.thrusters = (scene.thrusters || []).filter((t) => t.body !== id);
+  pruneWires(scene);
+}
+
+// Drop wires whose button, motor or rocket is gone.
+export function pruneWires(scene) {
+  const buttons = new Set(scene.bodies.filter((b) => b.kind === 'button').map((b) => b.id));
+  const targets = new Set([...scene.joints.filter((j) => j.kind === 'motor').map((j) => j.id), ...(scene.thrusters || []).map((t) => t.id)]);
+  scene.wires = (scene.wires || []).filter((w) => buttons.has(w.from) && targets.has(w.to));
+}
+export const findWire = (id) => (state.scene.wires || []).find((w) => w.id === id);
+
+export const findRocket = (id) => (state.scene.thrusters || []).find((t) => t.id === id);
+export const findJoint = (id) => state.scene.joints.find((j) => j.id === id);
+
+export function resetRun() {
+  state.collected.clear();
+  state.won = false;
+  state.goalTimer = 0;
+  state.trails.clear();
+  state.graphData = [];
+  $('win').hidden = true;
+}
+
+// ---------------------------------------------------------------- play / stop
+export function togglePlay() {
+  if (state.mode === 'edit') {
+    rebuild();               // fresh world from the saved setup
+    state.camHome = { x: cam.x, y: cam.y, zoom: cam.zoom };
+    state.returning = false;
+    resetRun();
+    sound.play();
+    state.mode = 'run';
+    state.paused = false;
+    state.selectedId = null;
+    state.selectedJointId = null;
+  } else {
+    state.paused = !state.paused;
+  }
+  updateUI();
+}
+
+export function stop() {
+  physics.release();
+  state.mode = 'edit';
+  state.paused = false;
+  resetRun();
+  state.returning = !!state.camHome;  // glide the camera back to where you were building
+  sound.stop();
+  sound.hum(0);
+  sound.roar(0);
+  rebuild();                 // snap back to the setup
+  updateUI();
+}
+
+// ---------------------------------------------------------------- hint bubble
+export let flashTimer = 0;
+export function flash(msg) {
+  $('hint').textContent = msg;
+  clearTimeout(flashTimer);
+  flashTimer = setTimeout(updateHint, 2200);
+}
+export function updateHint() {
+  const t = TOOLS.find((x) => x.id === state.tool);
+  let msg = t.hint;
+  if (state.mode === 'run') msg = state.paused ? '⏸ Paused – press Play to keep going' : (TOOLS[0].runHint);
+  $('hint').textContent = msg;
+}
+
+// Screens that need refreshing after a change register here (keeps this file free of UI imports).
+export const uiRenderers = [];
+export function onUpdateUI(fn) { uiRenderers.push(fn); }
+export function updateUI() { for (const fn of uiRenderers) fn(); }

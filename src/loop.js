@@ -1,0 +1,95 @@
+// The frame loop: physics steps, smooth drawing, camera, trails, motor/rocket sounds, collision sounds.
+import * as sound from './sound.js';
+import { render } from './render.js';
+import { MAX_STEPS_PER_FRAME, STEP, cam, canvas, ctx, physics, state } from './app.js';
+import { gesture } from './input.js';
+import { checkGoal } from './challenges.js';
+import { recordGraph, drawGraph } from './learn.js';
+
+// ---------------------------------------------------------------- main loop
+export function resize() {
+  const dpr = window.devicePixelRatio || 1;
+  canvas.width = Math.round(canvas.clientWidth * dpr);
+  canvas.height = Math.round(canvas.clientHeight * dpr);
+}
+window.addEventListener('resize', resize);
+
+// Collisions make a sound: harder hits are louder, bouncy things go "boing".
+physics.onImpact = (dv, A, B) => {
+  if (dv < 1.5) return;
+  const body = A.isDynamic() ? A : B;
+  const sb = body.getUserData(), other = (body === A ? B : A).getUserData();
+  if (!sb) return;
+  const size = sb.kind === 'circle' ? sb.r : sb.kind === 'box' ? Math.max(sb.w, sb.h) / 2 : 0.5;
+  sound.bump(dv / 12, size, sb.material === 'bouncy' || other?.material === 'bouncy');
+};
+
+export const TRAIL_SECONDS = 2.5;
+export function recordTrails() {
+  for (const b of physics.order) {
+    if (!b.isDynamic()) continue;
+    const sb = b.getUserData(), p = b.getPosition();
+    let t = state.trails.get(sb.id);
+    if (!t) { t = { color: sb.color, points: [] }; state.trails.set(sb.id, t); }
+    const last = t.points[t.points.length - 1];
+    if (!last || Math.hypot(p.x - last.x, p.y - last.y) > 0.08) t.points.push({ x: p.x, y: p.y, t: state.time });
+  }
+  for (const t of state.trails.values()) {
+    while (t.points.length && state.time - t.points[0].t > TRAIL_SECONDS) t.points.shift();
+  }
+}
+
+export function updateMotorHum() {
+  if (state.mode !== 'run' || state.paused) { sound.hum(0); return; }
+  let n = 0, speed = 0;
+  for (let j = physics.world.getJointList(); j; j = j.getNext()) {
+    if (j.getUserData()?.kind === 'motor' && j.isMotorEnabled()) { n++; speed += Math.abs(j.getJointSpeed()); }
+  }
+  sound.hum(n ? 0.05 : 0, n ? speed / n : 0);
+}
+
+export function updateCamera(dt) {
+  const userMoving = gesture && (gesture.type === 'pan' || gesture.type === 'pinch');
+  if (userMoving) return;
+  const k = 1 - Math.exp(-dt * 4);
+  if (state.mode === 'run' && state.scene.followId) {
+    const kf = 1 - Math.exp(-dt * 7);
+    const b = physics.bodies.get(state.scene.followId);
+    if (b) {
+      const p = b.getPosition();
+      cam.x += (p.x - cam.x) * kf;
+      cam.y += (p.y + 1 - cam.y) * kf;
+    }
+  } else if (state.mode === 'edit' && state.returning && state.camHome) {
+    const h = state.camHome;
+    cam.x += (h.x - cam.x) * k;
+    cam.y += (h.y - cam.y) * k;
+    cam.zoom += (h.zoom - cam.zoom) * k;
+    if (Math.hypot(h.x - cam.x, h.y - cam.y) < 0.01 && Math.abs(h.zoom - cam.zoom) < 0.001) state.returning = false;
+  }
+}
+
+export let lastFrameTime = performance.now(), acc = 0;
+export function frame(now) {
+  const dt = Math.min(0.1, (now - lastFrameTime) / 1000);
+  lastFrameTime = now;
+  state.time = now / 1000;
+  if (state.mode === 'run' && !state.paused) {
+    acc += dt * (state.slow ? 0.25 : 1);
+    let steps = 0;
+    while (acc >= STEP && !state.paused && steps++ < MAX_STEPS_PER_FRAME) { physics.step(STEP); acc -= STEP; checkGoal(STEP); }
+    if (acc > STEP) acc = STEP * 0.999; // drop the backlog instead of spiralling
+    if (state.trailsOn) recordTrails();
+    recordGraph();
+  } else acc = 0;
+  updateMotorHum();
+  sound.roar(state.mode === 'run' && !state.paused && physics.activeRockets() ? 0.07 : 0);
+  // draw (and aim the camera) part-way between physics steps, so motion is smooth on any screen
+  const alpha = state.mode === 'run' && !state.paused ? acc / STEP : 1;
+  physics.withSmoothPoses(alpha, () => {
+    updateCamera(dt);
+    render(ctx, canvas, cam, physics, state);
+  });
+  drawGraph();
+  requestAnimationFrame(frame);
+}

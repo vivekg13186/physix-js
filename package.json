@@ -1,0 +1,18 @@
+{
+  "name": "physix-js",
+  "version": "0.1.0",
+  "private": true,
+  "type": "module",
+  "description": "A simple, kid-friendly 2D physics sandbox (Algodoo-style) built on Planck.js",
+  "scripts": {
+    "dev": "vite",
+    "build": "vite build",
+    "preview": "vite preview"
+  },
+  "dependencies": {
+    "planck": "^1.5.1"
+  },
+  "devDependencies": {
+    "vite": "^8.4.2"
+  }
+}

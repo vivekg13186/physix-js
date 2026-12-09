@@ -1,0 +1,146 @@
+# ⚛️ Physix
+
+A simple, kid-friendly 2D physics playground in the spirit of Algodoo.
+Build something, press **Play**, and watch it go. Press **Stop** and your build comes back exactly as it was.
+
+Built with [Planck.js](https://piqnt.com/planck.js/) (a JavaScript port of Box2D) and Vite.
+
+## Run it
+
+```bash
+npm install
+npm run dev
+```
+
+Then open the address Vite prints (usually http://localhost:5173).
+
+## How to play
+
+| Tool | What it does |
+|---|---|
+| ✋ Move | Drag shapes around; tap one to pin, turn, recolour or delete it. Tap a pin, motor, spring or rope to flip or delete it. While playing: grab and throw things. Drag empty space to look around. |
+| ⚽ Ball / 📦 Box | Tap to drop one, or drag to choose the size |
+| 🖍️ Draw | Draw any shape with your finger; it falls and rolls like a real object |
+| ✏️ Ramp | Draw a fixed line: ramps, slides, bowls |
+| 📍 Pin | Pin a shape to the background, or two shapes together (it can still spin) |
+| ⚙️ Motor | A pin that spins by itself. Tap a wheel on a car. Tap the motor again to flip direction |
+| 🧴 Glue | Tap one shape, then the other: they become one solid piece (a purple glue stick shows the link). Tapping where two shapes overlap glues them straight away |
+| 🌀 Spring / 🪢 Rope | Drag from one thing to another (or to the background) |
+| 🚀 Rocket | Drag on a shape in the direction it should fly (a tap points it up). Tap it with ✋ to flip or delete |
+| 💧 Water | Drag to make a pool. Light and Slippy things float, Heavy things sink, boats turn upright |
+| 🔘 Button / 🔌 Wire | "When → then" logic. Place a button, then wire it to motors or rockets (tap the button, then the motor/rocket). When something touches the button it ▶ starts them (they wait until then), ⏸ stops them or 🔄 flips their direction; tap the button with ✋ to choose |
+| 🎯 Goal / ⭐ Star | Make your own challenges: bring the 👑 hero (or anything, if there's no hero) into the goal; stars are bonus |
+| 🧽 Erase | Tap or swipe to delete. A swipe that starts on a joint only erases joints, so the shapes under it stay |
+
+**Stuff** (right side): Normal, Bouncy, Slippy, Heavy, Light. Pick one before drawing, or select a shape and tap one to change it.
+
+**Snap!** Tap a pin, glue, spring or rope with ✋ and press 💥 Breakable: it snaps if pulled too hard. Great for bridges.
+
+**👑 Hero:** select a shape and press 👑 to make it the one that has to reach the goal.
+
+**🏆 Challenges:** eight levels: Over the wall, Build a bridge, To the sky, Cross the pond, Seesaw launch, Push the button,
+Space trip (no gravity) and Topple the tower. Some challenges switch off a tool (shown 🚫) so you have to find another way.
+Your best stars are saved.
+
+**First time?** A short guided tutorial starts on the very first visit (ball → play → stop → ramp → play). ❓ starts it again.
+
+**Learning extras:** select a shape and press 📈 Graph to see its speed and height while playing. 🏹 Forces shows arrows for
+gravity (red), water (blue), rockets (orange) and speed (green); force arrows are compared with the object's own weight,
+so the red arrow is always the same length.
+
+**Extras:** 🎥 Follow (on a selected shape) makes the camera chase it while playing, and Stop glides the camera back.
+Drag the blue dot on a selected ball or box to resize it. ✨ Trails shows where things moved. 🔊 turns sound on/off:
+things go *thump* when they hit, bouncy stuff goes *boing*, and motors hum. Free-rolling balls get googly eyes.
+On a tablet, use two fingers to zoom and move around.
+
+**Keys:** `Space` play/pause · `Esc` stop · `1`–`0` tools · `Ctrl+Z` / `Ctrl+Shift+Z` undo/redo · `Delete` removes the selected shape · mouse wheel zooms · right-drag pans.
+
+Your world autosaves in the browser. 📂 Examples loads a starter world.
+
+**📸 My worlds:** save worlds with a name and a picture, open them again later, or download/open them as files.
+
+**🔗 Share:** turns the whole world into a link and a QR code. A friend opens the link (or scans the code) and gets
+your world or challenge exactly as you built it. No server or account needed: the world is packed inside the link.
+If they had their own world open, ↶ Undo brings it back.
+
+**📲 Install:** Physix can be installed as an app (from the browser menu, or the 📲 button when the browser offers it)
+and then works without internet.
+
+## Code layout
+
+```
+src/main.js        Entry point: wires everything up and starts the loop
+src/app.js         Shared state + core actions: undo/redo, play/stop, hint bubble, limits
+src/ui.js          Toolbar, buttons, inspector, keyboard shortcuts, files
+src/input.js       Mouse and touch: every tool on the canvas, pinch-zoom, erasing
+src/loop.js        Frame loop: fixed 60 Hz physics, smooth drawing in between, camera, trails, sounds
+src/challenges.js  Stars, goals, winning, levels menu, best scores
+src/tutorial.js    First-time guided tutorial
+src/learn.js       Speed/height graph and the Forces view
+src/worlds.js      "My worlds" gallery, share links + QR codes, installing as an app
+src/scene.js       Scene model (plain JSON), materials, example worlds
+src/levels.js      Challenge levels
+src/physics.js     The only file that talks to Planck: builds the world, rockets, water, breaking, hit-tests
+src/render.js      Canvas drawing + camera
+src/geometry.js    Freehand shape simplify + triangulate (no extra libraries)
+src/share.js       Share links (compressed world in the #hash), QR codes, safe loading of shared worlds
+src/gallery.js     "My worlds" storage
+src/sound.js       Synthesized sound effects (Web Audio, no sound files)
+src/vendor/        qrcode-generator (MIT, Kazuhiko Arase)
+public/            App icons, manifest and service worker (offline support)
+tests/regress.py   End-to-end test suite (47 checks)
+```
+
+The scene JSON is the source of truth. The physics world is rebuilt from it on every edit and on Stop,
+which keeps Play/Stop, undo, sharing and save/load simple.
+
+**Limits:** up to 300 shapes, 300 connections and 40 rockets per world (keeps tablets smooth; kids get a friendly
+message). Things that fall off the edge of the world are removed while playing and come back on Stop.
+
+## Testing
+
+`tests/regress.py` drives the real app in a browser and checks every feature: all tools, undo/redo, Play/Stop,
+the inspector, water, breaking joints, buttons and wires, all eight challenges (not winnable by doing nothing, winnable
+with the intended trick), blocked tools, the tutorial, graph and forces, gallery, share links, pinch-zoom, smooth camera,
+limits, and every button.
+
+```bash
+pip install playwright && playwright install chromium
+npm run dev                                       # in one terminal
+python3 tests/regress.py http://localhost:5173    # in another (add --quick to skip the slow waits)
+```
+
+It opens the app with `?debug`, which exposes the internals to the test (nothing changes for normal visitors).
+
+## Put it online with Vercel
+
+`vercel.json` is already set up (Vite build, output in `dist/`, correct caching for the offline service worker).
+
+**Option A – with GitHub (updates go live on every push):**
+
+```bash
+git init
+git add .
+git commit -m "Physix"
+# create an empty repo on github.com, then:
+git remote add origin https://github.com/<you>/physix-js.git
+git push -u origin main
+```
+
+Then on vercel.com: **Add New → Project → import the repo → Deploy**. Vercel detects Vite by itself.
+
+**Option B – straight from your computer:**
+
+```bash
+npx vercel          # first time: log in and answer the questions (defaults are fine)
+npx vercel --prod   # publish to your real address
+```
+
+Note: share links contain the address they were made on, so links made on `localhost` only work on your own computer.
+Make links from the Vercel address to send them to friends.
+
+## Ideas for next steps
+
+- A level editor mode: save your own challenge with a title and share it
+- Timers and more sensors for the logic (e.g. "after 3 seconds", "when the goal is reached")
+- More materials (sticky, glass that shatters) and sounds per material
