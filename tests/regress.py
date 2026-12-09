@@ -1,4 +1,4 @@
-"""Physix regression suite: drives the real app in Chromium and checks every feature (72 checks).
+"""Physix regression suite: drives the real app in Chromium and checks every feature (84 checks).
 Usage:  npm run dev   (in another terminal)   then:   python3 tests/regress.py http://localhost:5173 [--quick]
 Needs:  pip install playwright && playwright install chromium   (--quick skips the slow "can it be won by doing nothing" waits)"""
 from playwright.sync_api import sync_playwright
@@ -356,6 +356,40 @@ with sync_playwright() as p:
     f4 = br.new_context(viewport={'width': 1280, 'height': 800}).new_page()
     f4.goto(link.replace(BASE + '/', BASE + '/?debug')); f4.wait_for_timeout(600)
     check('shared machines stay grouped and keep their see-through pieces', f4.evaluate("(()=>{const s=window.__physix.state.scene; const g=s.bodies.filter(b=>b.group); return g.length===3 && g.every(b=>b.noCollide)})()"))
+
+    # ---- ⬚ select several things, act on them, ⭐ save as a part
+    fresh(pg, 'empty')
+    tool(pg, '3'); pg.mouse.click(500, 600); pg.mouse.click(560, 600); tool(pg, '2'); pg.mouse.click(530, 540); pg.mouse.click(900, 600)
+    tool(pg, '8'); pg.mouse.click(500, 600); pg.mouse.click(560, 600)
+    tool(pg, 'q'); drag(pg, [(450, 480), (620, 630)], 5)
+    check('box-select picks what is inside (not the ball outside)', pg.evaluate("window.__physix.state.multi.size") == 3)
+    xs = lambda: scene(pg, "s.bodies.filter(b=>b.kind!=='ground').map(b=>+b.x.toFixed(2))")
+    x0 = xs(); drag(pg, [(530, 540), (650, 500)]); x1 = xs()
+    d = [round(b - a, 2) for a, b in zip(x0, x1)]
+    check('dragging one picked thing moves all picked things', d[0] == d[1] == d[2] and d[0] > 2 and d[3] == 0, d)
+    pg.mouse.click(900, 600); check('tapping an un-picked thing adds it', pg.evaluate("window.__physix.state.multi.size") == 4)
+    pg.mouse.click(900, 600); check('tapping a picked thing takes it out', pg.evaluate("window.__physix.state.multi.size") == 3)
+    pg.click('[data-material="glass"]')
+    check('Stuff buttons change every picked thing', scene(pg, "s.bodies.filter(b=>b.material==='glass').length") == 3)
+    pg.click('[data-act="copy"]')
+    check('copying a selection copies the glue too', scene(pg, "[s.bodies.length, s.joints.filter(j=>j.kind==='glue').length]") == [8, 2])
+    pg.click('[data-act="delete"]')
+    check('deleting a selection deletes all of it', scene(pg, "s.bodies.length") == 5)
+    tool(pg, 'q'); drag(pg, [(450, 440), (820, 630)], 5); pg.click('[data-act="group"]')
+    check('make one machine groups the picked things', scene(pg, "new Set(s.bodies.filter(b=>b.group).map(b=>b.group)).size") == 1)
+    pg.click('[data-act="savepart"]'); pg.fill('#savepart-name', 'Test robot'); pg.click('#savepart-ok')
+    saved = pg.evaluate("JSON.parse(localStorage.getItem('physix.myparts.v1'))")
+    check('save as part stores it with its glue', len(saved) == 1 and saved[0]['title'] == 'Test robot' and len(saved[0]['pieces']['joints']) == 1)
+    pg.goto(URL); pg.wait_for_timeout(300)
+    tool(pg, 'p'); pg.wait_for_timeout(300)
+    check('my parts show up in the parts picker after a reload', pg.locator('#mypart-list .part-card canvas[data-drawn]').count() == 1)
+    pg.locator('#mypart-list .part-card').first.click(); n0 = scene(pg, "s.bodies.length"); pg.mouse.click(1000, 630)
+    check('placing my part adds a fresh grouped copy', scene(pg, "s.bodies.length") == n0 + 3 and scene(pg, "new Set(s.bodies.map(b=>b.group).filter(Boolean)).size") == 2)
+    tool(pg, 'p'); pg.wait_for_timeout(200)
+    pg.once('dialog', lambda dlg: dlg.accept())
+    pg.locator('#mypart-list .part-card .del').first.click(); pg.wait_for_timeout(200)
+    check('my part can be deleted', pg.evaluate("JSON.parse(localStorage.getItem('physix.myparts.v1')).length") == 0 and pg.is_hidden('#mypart-section'))
+    pg.click('#parts-close')
 
     check('no errors in the console', not errors, errors[:3])
     br.close()

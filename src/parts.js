@@ -152,10 +152,31 @@ export const PARTS = [
   },
 ];
 
+// ---------- ⭐ my parts: machines kids saved themselves (kept in this browser) ----------
+const MY_KEY = 'physix.myparts.v1';
+export const MAX_MY_PARTS = 30;
+export function loadMyParts() {
+  try { const l = JSON.parse(localStorage.getItem(MY_KEY)); return Array.isArray(l) ? l : []; } catch { return []; }
+}
+// pieces = { bodies, joints, thrusters, wires } already moved so the part stands on (0, 0)
+export function saveMyPart(title, icon, pieces) {
+  const list = loadMyParts();
+  const part = { id: `my-${uid()}`, title: title.slice(0, 30) || 'My machine', icon, pieces };
+  list.unshift(part);
+  localStorage.setItem(MY_KEY, JSON.stringify(list.slice(0, MAX_MY_PARTS))); // throws if storage is full
+  return part;
+}
+export function deleteMyPart(id) {
+  localStorage.setItem(MY_KEY, JSON.stringify(loadMyParts().filter((p) => p.id !== id)));
+}
+export const findPart = (id) => PARTS.find((p) => p.id === id) || loadMyParts().find((p) => p.id === id);
+
 // Build a part at (x, y), tagging every piece with one group id.
 export function buildPart(id, x, y) {
-  const part = PARTS.find((p) => p.id === id);
-  const out = part.make(x, y);
+  const part = findPart(id);
+  const out = part.pieces
+    ? copyPieces(part.pieces, part.pieces.bodies.map((b) => b.id), x, y)   // a saved machine: fresh copy
+    : part.make(x, y);
   const group = uid();
   return {
     bodies: out.bodies.map((b) => ({ ...b, group })),

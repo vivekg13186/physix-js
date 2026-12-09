@@ -174,6 +174,19 @@ export function onDown(e) {
     case 'wire':
       placeWire(p, hits);
       break;
+    case 'select': {
+      const hit = pickable(hits)[0];
+      if (!hit) { gesture = { type: 'rect', start: p }; state.preview = { kind: 'area', x: p.x, y: p.y, w: 0, h: 0, color: 'rgba(77,150,255,0.15)' }; break; }
+      const ids = groupOf(hit.getUserData().id);            // machines get picked as a whole
+      const already = state.multi.has(ids[0]);
+      if (!already) ids.forEach((id) => state.multi.add(id));
+      const pos = hit.getPosition();
+      gesture = { type: 'move', body: hit, sb: hit.getUserData(), moved: false, start: { x: pos.x, y: pos.y }, toggle: already ? ids : null,
+        members: [...state.multi].map((id) => physics.bodies.get(id)).filter(Boolean)
+          .map((b) => ({ body: b, off: { x: b.getPosition().x - p.x, y: b.getPosition().y - p.y } })) };
+      updateUI();
+      break;
+    }
     case 'parts':
       if (!state.partId) { showParts(); break; }
       gesture = { type: 'part', p };
@@ -220,6 +233,12 @@ export function onMove(e) {
       gesture.moved = true;
       for (const m of gesture.members) m.body.setTransform({ x: p.x + m.off.x, y: p.y + m.off.y }, m.body.getAngle());
       break;
+    case 'rect': {
+      const x0 = Math.min(p.x, gesture.start.x), y0 = Math.min(p.y, gesture.start.y);
+      state.preview = { kind: 'area', x: x0 + Math.abs(p.x - gesture.start.x) / 2, y: y0 + Math.abs(p.y - gesture.start.y) / 2,
+        w: Math.abs(p.x - gesture.start.x), h: Math.abs(p.y - gesture.start.y), color: 'rgba(77,150,255,0.15)' };
+      break;
+    }
     case 'part':
       gesture.p = p;
       state.preview = { kind: 'part', bodies: buildPart(state.partId, p.x, p.y).bodies };
@@ -275,8 +294,23 @@ export function endGesture(e) {
       if (g.moved) {
         const pos = g.body.getPosition(), dx = pos.x - g.start.x, dy = pos.y - g.start.y;
         commit((s) => transformPieces(s, g.members.map((m) => m.body.getUserData().id), (q) => ({ x: q.x + dx, y: q.y + dy })));
+      } else if (g.toggle) {                     // tapping a picked thing un-picks it
+        g.toggle.forEach((id) => state.multi.delete(id));
+        updateUI();
       }
       break;
+    case 'rect': {
+      const x0 = Math.min(p.x, g.start.x), x1 = Math.max(p.x, g.start.x), y0 = Math.min(p.y, g.start.y), y1 = Math.max(p.y, g.start.y);
+      if (x1 - x0 < 0.3 && y1 - y0 < 0.3) { state.multi.clear(); updateUI(); break; }   // tap on empty space: let go
+      state.multi.clear();
+      for (const b of state.scene.bodies) {
+        if (b.kind === 'ground' || b.locked) continue;
+        if (b.x >= x0 && b.x <= x1 && b.y >= y0 && b.y <= y1) groupOf(b.id).forEach((id) => state.multi.add(id));
+      }
+      flash(state.multi.size ? `⬚ ${state.multi.size} picked – drag one to move them all` : '⬚ Nothing inside the box');
+      updateUI();
+      break;
+    }
     case 'part': {
       const part = buildPart(state.partId, p.x, p.y);
       const n = state.scene.bodies.length - 1 + part.bodies.length;

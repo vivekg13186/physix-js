@@ -95,6 +95,8 @@
     <button data-act="wind-right" title="Wind blows right">➡</button>
     <button data-act="copy" title="Make a copy">📋 Copy</button>
     <button data-act="ungroup" title="Take this machine apart into separate pieces">✂️ Take apart</button>
+    <button data-act="group" title="Join these into one machine that moves together">🔗 Make one machine</button>
+    <button data-act="savepart" title="Keep this machine in 🧩 Parts to use again">⭐ Save as part</button>
     <button data-act="delete" class="danger" title="Delete">🗑</button>
   </div>
 
@@ -110,8 +112,26 @@
     <div class="sheet">
       <h2>🧩 Parts</h2>
       <p class="sub">Pick one, then tap where it should go</p>
-      <div id="part-list"></div>
+      <div id="mypart-section" hidden>
+        <h3>⭐ My parts</h3>
+        <div id="mypart-list" class="part-grid"></div>
+        <h3>🧩 Ready-made</h3>
+      </div>
+      <div id="part-list" class="part-grid"></div>
       <button id="parts-close">Close</button>
+    </div>
+  </div>
+
+  <div id="savepart" class="modal" hidden>
+    <div class="sheet">
+      <h2>⭐ Save as a part</h2>
+      <canvas id="savepart-pic"></canvas>
+      <div class="save-row"><input id="savepart-name" maxlength="30" placeholder="Give it a name" /></div>
+      <div id="savepart-icons"></div>
+      <div class="row">
+        <button id="savepart-ok" class="play">⭐ Save</button>
+        <button id="savepart-cancel">Cancel</button>
+      </div>
     </div>
   </div>
 

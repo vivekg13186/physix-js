@@ -144,7 +144,7 @@ function drawBody(ctx, body, px, state) {
   const sb = body.getUserData();
   if (!sb || sb.kind === 'water' || sb.kind === 'goal' || sb.kind === 'star' || sb.kind === 'button' || sb.kind === 'wind') return;
   const pos = body.getPosition();
-  const selected = (state.selectedId === sb.id || state.glueFirst?.id === sb.id || (state.selGroup && sb.group === state.selGroup)) && state.mode === 'edit';
+  const selected = (state.selectedId === sb.id || state.glueFirst?.id === sb.id || (state.selGroup && sb.group === state.selGroup) || state.multi?.has(sb.id)) && state.mode === 'edit';
 
   if (sb.kind === 'ground') {
     ctx.fillStyle = '#a1785a';

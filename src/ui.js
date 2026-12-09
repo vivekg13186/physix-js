@@ -1,13 +1,13 @@
 // Building the toolbar and buttons, keeping them in sync with the state, the inspector, keyboard shortcuts, files.
 import * as sound from './sound.js';
 import { LEVELS, levelIndex } from './levels.js';
-import { MATERIALS, TEMPLATES, nextColor } from './scene.js';
+import { MATERIALS, TEMPLATES, nextColor, uid } from './scene.js';
 import { sanitizeScene } from './share.js';
 import { $, LIMITS, LIMIT_MSG, TOOLS, cam, canvas, commit, findBody, findJoint, findRocket, findWire, flash, groupOf, onUpdateUI, physics, redo, registerPartNames, removeBody, setScene, state, stop, togglePlay, transformPieces, undo, updateHint, updateUI } from './app.js';
 import { anyModalOpen, copyLink, saveCurrentWorld, showGallery, showShare } from './worlds.js';
 import { removeThing } from './input.js';
 import { toggleGraph, renderLearning } from './learn.js';
-import { PARTS, buildPart, bounds, copyPieces } from './parts.js';
+import { MAX_MY_PARTS, PARTS, buildPart, bounds, copyPieces, deleteMyPart, loadMyParts, saveMyPart } from './parts.js';
 import { Physics, SENSOR_KINDS } from './physics.js';
 import { Camera, PX_PER_M, render } from './render.js';
 import { loadLevel, showLevels, updateBanner } from './challenges.js';
@@ -33,14 +33,15 @@ export function buildUI() {
     b.innerHTML = `${m.icon}<span>${m.label}</span>`;
     b.onclick = () => {
       state.material = id;
-      const sb = state.selectedId && state.mode === 'edit' ? findBody(state.selectedId) : null;
-      if (sb && !SENSOR_KINDS.has(sb.kind)) {
-        commit(() => {
+      const targets = state.mode !== 'edit' ? [] : state.multi.size ? [...state.multi] : state.selectedId ? [state.selectedId] : [];
+      const change = targets.map(findBody).filter((b) => b && !SENSOR_KINDS.has(b.kind) && !['line', 'ground'].includes(b.kind));
+      if (change.length) {
+        commit(() => change.forEach((sb) => {
           const b = findBody(sb.id), was = MATERIALS[b.material]?.color;
           b.material = id;
           if (m.color) b.color = m.color;                 // e.g. glass looks like glass
           else if (was && b.color === was) b.color = nextColor();
-        });
+        }));
       }
       flash(`${m.icon} New shapes will be ${m.label.toLowerCase()}`);
       updateUI();
@@ -109,6 +110,7 @@ export function buildUI() {
 
   $('inspector').onclick = (e) => {
     const act = e.target.closest('button')?.dataset.act;
+    if (act && state.multi.size && state.tool === 'select') { multiAction(act); return; }
     if (act && state.selectedJointId) {
       const jid = state.selectedJointId;
       const isRocket = !!findRocket(jid);
@@ -197,6 +199,7 @@ export function selectTool(id) {
   state.tool = id;
   state.glueFirst = null;
   state.wireFirst = null;
+  if (id !== 'select') state.multi.clear();
   if (id !== 'hand') { state.selectedId = null; state.selectedJointId = null; }
   updateUI();
 }
@@ -235,6 +238,11 @@ export function renderControls() {
     else if (sel.kind === 'line') ['rotl', 'rotr', 'color'].forEach((a) => show.add(a));
     else if (sel.kind === 'button') ['do-start', 'do-stop', 'do-flip'].forEach((a) => show.add(a));
     else if (sel.kind === 'wind') ['wind-left', 'wind-up', 'wind-down', 'wind-right'].forEach((a) => show.add(a));
+  }
+  if (state.tool === 'select' && state.multi.size && !running) {
+    show.clear();
+    ['rotl', 'rotr', 'copy', 'group', 'savepart', 'delete'].forEach((a) => show.add(a));
+    if ([...state.multi].some((id) => findBody(id)?.group)) show.add('ungroup');
   }
   const insp = $('inspector');
   insp.hidden = !show.size;
@@ -284,7 +292,7 @@ window.addEventListener('keydown', (e) => {
   if (mod && e.key.toLowerCase() === 'z') { e.preventDefault(); e.shiftKey ? redo() : undo(); return; }
   if (mod && e.key.toLowerCase() === 'y') { e.preventDefault(); redo(); return; }
   if (e.key === ' ') { e.preventDefault(); togglePlay(); return; }
-  if (e.key === 'Escape') { state.glueFirst = null; state.wireFirst = null; if (state.mode === 'run') stop(); else { state.selectedId = null; state.selectedJointId = null; updateUI(); } return; }
+  if (e.key === 'Escape') { state.glueFirst = null; state.wireFirst = null; state.multi.clear(); if (state.mode === 'run') stop(); else { state.selectedId = null; state.selectedJointId = null; updateUI(); } return; }
   if ((e.key === 'Delete' || e.key === 'Backspace') && state.selectedJointId && state.mode === 'edit') {
     removeThing(state.selectedJointId); return;
   }
@@ -315,26 +323,53 @@ export function showParts() {
       label.className = 'title';
       label.textContent = `${part.icon} ${part.title}`;
       b.append(c, label);
-      b.onclick = () => {
-        state.partId = part.id;
-        state.tool = 'parts';
-        state.selectedId = null; state.selectedJointId = null;
-        $('parts').hidden = true;
-        updateUI();
-      };
+      b.onclick = () => pickPart(part.id);
       list.appendChild(b);
     }
   }
+  renderMyParts();
   $('parts').hidden = false;
   // draw the thumbnails once the cards have a size
-  requestAnimationFrame(() => list.querySelectorAll('.part-card').forEach((card) => drawPartThumb(card.dataset.part, card.querySelector('canvas'))));
+  requestAnimationFrame(() => document.querySelectorAll('#parts .part-card').forEach((card) => drawPartThumb(card.dataset.part, card.querySelector('canvas'))));
+}
+
+function pickPart(id) {
+  state.partId = id;
+  state.tool = 'parts';
+  state.multi.clear();
+  state.selectedId = null; state.selectedJointId = null;
+  $('parts').hidden = true;
+  updateUI();
+}
+
+function renderMyParts() {
+  const mine = loadMyParts(), list = $('mypart-list');
+  $('mypart-section').hidden = !mine.length;
+  list.innerHTML = '';
+  for (const part of mine) {
+    const b = document.createElement('button');
+    b.className = 'part-card';
+    b.dataset.part = part.id;
+    const c = document.createElement('canvas'), label = document.createElement('div'), del = document.createElement('span');
+    label.className = 'title'; label.textContent = `${part.icon} ${part.title}`;
+    del.className = 'del'; del.textContent = '✕'; del.title = 'Delete this part';
+    del.onclick = (e) => {
+      e.stopPropagation();
+      if (confirm(`Delete "${part.title}" from your parts?`)) { deleteMyPart(part.id); if (state.partId === part.id) state.partId = null; renderMyParts(); requestAnimationFrame(() => list.querySelectorAll('.part-card').forEach((card) => drawPartThumb(card.dataset.part, card.querySelector('canvas')))); }
+    };
+    b.append(c, label, del);
+    b.onclick = () => pickPart(part.id);
+    list.appendChild(b);
+  }
 }
 
 // Draw a part with the real renderer into a small canvas.
 function drawPartThumb(id, canvas) {
   if (canvas.dataset.drawn) return;
   canvas.dataset.drawn = '1';
-  const part = buildPart(id, 0, 0);
+  drawPiecesThumb(buildPart(id, 0, 0), canvas);
+}
+function drawPiecesThumb(part, canvas) {
   const world = { version: 1, gravity: true, bodies: part.bodies, joints: part.joints, thrusters: part.thrusters, wires: part.wires };
   const ph = new Physics();
   ph.build(world);
@@ -349,3 +384,84 @@ function drawPartThumb(id, canvas) {
 }
 
 registerPartNames(PARTS);
+
+
+// ---------------------------------------------------------------- ⬚ selection actions
+function centreOf(ids) {
+  const bodies = state.scene.bodies.filter((b) => ids.includes(b.id));
+  return { x: bodies.reduce((a, b) => a + b.x, 0) / bodies.length, y: bodies.reduce((a, b) => a + b.y, 0) / bodies.length };
+}
+
+function multiAction(act) {
+  const ids = [...state.multi].filter((id) => findBody(id));
+  if (!ids.length) return;
+  if (act === 'rotl' || act === 'rotr') {
+    const c0 = centreOf(ids), t = act === 'rotl' ? Math.PI / 12 : -Math.PI / 12, c = Math.cos(t), s2 = Math.sin(t);
+    const turn = (q) => ({ x: c0.x + (q.x - c0.x) * c - (q.y - c0.y) * s2, y: c0.y + (q.x - c0.x) * s2 + (q.y - c0.y) * c });
+    turn.turn = t;
+    commit((s) => transformPieces(s, ids, turn));
+  } else if (act === 'delete') {
+    commit((s) => ids.forEach((id) => removeBody(s, id)));
+    state.multi.clear(); sound.erase(); updateUI();
+  } else if (act === 'copy') {
+    const bb = bounds(state.scene.bodies.filter((b) => ids.includes(b.id)));
+    const copy = copyPieces(state.scene, ids, bb.x1 - bb.x0 + 0.6, 0);
+    if (state.scene.bodies.length - 1 + copy.bodies.length > LIMITS.bodies) { flash(LIMIT_MSG.bodies); return; }
+    commit((s) => { s.bodies.push(...copy.bodies); s.joints.push(...copy.joints); s.thrusters.push(...copy.thrusters); (s.wires ||= []).push(...copy.wires); });
+    state.multi = new Set(copy.bodies.map((b) => b.id));
+    sound.pop(); flash('📋 Copied! The copy is picked now'); updateUI();
+  } else if (act === 'group') {
+    const g = uid();
+    commit((s) => s.bodies.forEach((b) => { if (ids.includes(b.id)) b.group = g; }));
+    sound.click(); flash('🔗 Now it is one machine – ✋ Move drags all of it');
+  } else if (act === 'ungroup') {
+    commit((s) => s.bodies.forEach((b) => { if (ids.includes(b.id)) delete b.group; }));
+    flash('✂️ Taken apart');
+  } else if (act === 'savepart') {
+    openSavePart(ids);
+  }
+}
+
+// ---------------------------------------------------------------- ⭐ save as a part
+const PART_ICONS = ['🤖', '🚂', '🛸', '🏰', '🦖', '🎪', '🛠️', '🐉', '🚲', '🏎️', '🚁', '🎯'];
+let saving = null;
+
+function openSavePart(ids) {
+  if (loadMyParts().length >= MAX_MY_PARTS) { flash(`⭐ You have ${MAX_MY_PARTS} parts already – delete one in 🧩 Parts first`); return; }
+  // move it so it stands on (0, 0): bottom-middle of the selection
+  const bb = bounds(state.scene.bodies.filter((b) => ids.includes(b.id)));
+  const pieces = copyPieces(state.scene, ids, -(bb.x0 + bb.x1) / 2, -bb.y0);
+  pieces.bodies.forEach((b) => { delete b.group; });
+  saving = { pieces, icon: PART_ICONS[0] };
+  $('savepart-name').value = `My machine ${loadMyParts().length + 1}`;
+  const icons = $('savepart-icons');
+  icons.innerHTML = '';
+  for (const ic of PART_ICONS) {
+    const b = document.createElement('button');
+    b.textContent = ic;
+    b.classList.toggle('on', ic === saving.icon);
+    b.onclick = () => { saving.icon = ic; icons.querySelectorAll('button').forEach((x) => x.classList.toggle('on', x === b)); };
+    icons.appendChild(b);
+  }
+  $('savepart').hidden = false;
+  requestAnimationFrame(() => drawPiecesThumb(pieces, $('savepart-pic')));
+}
+
+function finishSavePart() {
+  if (!saving) return;
+  try {
+    saveMyPart($('savepart-name').value.trim(), saving.icon, saving.pieces);
+    $('savepart').hidden = true;
+    saving = null;
+    sound.star();
+    flash('⭐ Saved! Find it at the top of 🧩 Parts');
+  } catch {
+    flash('😕 No room left – delete an old part or world first');
+  }
+}
+
+export function setupSavePart() {
+  $('savepart-ok').onclick = finishSavePart;
+  $('savepart-cancel').onclick = () => { $('savepart').hidden = true; saving = null; };
+  $('savepart-name').onkeydown = (e) => { if (e.key === 'Enter') finishSavePart(); };
+}

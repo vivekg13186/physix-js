@@ -3,6 +3,7 @@ import * as sound from './sound.js';
 import { Physics } from './physics.js';
 import { Camera } from './render.js';
 import { TEMPLATES, clone } from './scene.js';
+import { findPart } from './parts.js';
 
 // ---------------------------------------------------------------- state
 export const STORAGE_KEY = 'physix.scene.v1';
@@ -26,6 +27,7 @@ export function roomFor(kind) {
 
 export const TOOLS = [
   { id: 'hand',   icon: '✋', label: 'Move',   key: '1', hint: 'Drag shapes to move them · tap one to change or resize it', runHint: 'Grab things and throw them!' },
+  { id: 'select', icon: '⬚', label: 'Select', key: 'q', hint: 'Drag a box around things to pick them all · tap to add or remove one' },
   { id: 'parts',  icon: '🧩', label: 'Parts',  key: 'p', hint: 'Pick a ready-made machine to drop in' },
   { id: 'circle', icon: '⚽', label: 'Ball',   key: '2', hint: 'Tap for a ball, or drag to make it bigger' },
   { id: 'box',    icon: '📦', label: 'Box',    key: '3', hint: 'Tap for a box, or drag to draw one' },
@@ -64,6 +66,7 @@ export const state = {
   glueFirst: null,       // first shape picked with the Glue tool: { id, local }
   wireFirst: null,       // first thing picked with the Wire tool: { kind: 'button' | 'target', id }
   partId: null,          // which ready-made part the 🧩 tool places
+  multi: new Set(),      // ids picked with the ⬚ Select tool
   forcesOn: false,       // show force arrows while playing
   graphId: null,         // shape whose speed and height are graphed
   graphData: [],         // [{ t, speed, height }] for the last few seconds
@@ -149,7 +152,7 @@ export const groupOf = (id) => {
 };
 const partNames = {};
 export const registerPartNames = (parts) => parts.forEach((p) => { partNames[p.id] = `${p.icon} ${p.title}`; });
-const partName = (id) => partNames[id] || 'part';
+const partName = (id) => { const p = findPart(id); return p ? `${p.icon} ${p.title}` : 'part'; };
 
 // Move or turn some bodies (by id) in the scene, taking ropes/pins to the background along.
 export function transformPieces(scene, ids, fn) {
@@ -215,6 +218,7 @@ export function flash(msg) {
 export function updateHint() {
   const t = TOOLS.find((x) => x.id === state.tool);
   let msg = t.hint;
+  if (t.id === 'select' && state.multi.size) msg = `${state.multi.size} picked · drag one to move them all · tap empty space to let go`;
   if (t.id === 'parts' && state.partId) msg = `Tap where the ${partName(state.partId)} should go (drag to aim) · 🧩 to pick another`;
   if (state.mode === 'run') msg = state.paused ? '⏸ Paused – press Play to keep going' : (TOOLS[0].runHint);
   $('hint').textContent = msg;

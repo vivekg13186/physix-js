@@ -18,6 +18,7 @@ Then open the address Vite prints (usually http://localhost:5173).
 
 | Tool | What it does |
 |---|---|
+| ⬚ Select | Drag a box around things to pick them all; tap a thing to add it or take it out; tap empty space to let go. Drag any picked thing to move them all |
 | 🧩 Parts | Ready-made machines: 🚗 car, 🌾 windmill, 🚀 rocket ship, 🏹 catapult, 🎢 seesaw, ⛵ sail boat, 🌉 rope bridge, 🕰️ pendulum, 🏗️ magnet crane, 🁢 dominoes, 🧱 box tower. Pick one, then tap (or drag to aim) where it goes |
 | ✋ Move | Drag shapes around; tap one to pin, turn, recolour or delete it. Tap a pin, motor, spring or rope to flip or delete it. While playing: grab and throw things. Drag empty space to look around. |
 | ⚽ Ball / 📦 Box | Tap to drop one, or drag to choose the size |
@@ -50,6 +51,13 @@ The 🧪 **Lab** example shows them all, plus an upward wind.
 
 **Machines move as one:** a placed part is one piece. ✋ drags the whole car, ⟲ ⟳ turn it, 🗑 and 🧽 delete all of it, and
 📋 **Copy** makes another one next to it (works on any shape too). ✂️ **Take apart** splits it into loose pieces to tinker with.
+
+**Several things at once (⬚ Select):** turn them, 📋 copy them (pins, glue, ropes, rockets and wires come along), 🗑 delete them,
+or tap a Stuff button to change what they're all made of. **🔗 Make one machine** joins them so ✋ Move drags them together.
+
+**⭐ Save as a part:** pick your machine with ⬚ Select, press ⭐ Save as part, give it a name and an icon. It appears under
+**⭐ My parts** at the top of 🧩 Parts (with a picture), ready to drop into any world. ✕ on its card deletes it. Up to 30 of
+your own parts are kept in this browser.
 
 **Snap!** Tap a pin, glue, spring or rope with ✋ and press 💥 Breakable: it snaps if pulled too hard. Great for bridges.
 
@@ -106,7 +114,7 @@ src/gallery.js     "My worlds" storage
 src/sound.js       Synthesized sound effects (Web Audio, no sound files)
 src/vendor/        qrcode-generator (MIT, Kazuhiko Arase)
 public/            App icons, manifest and service worker (offline support)
-tests/regress.py   End-to-end test suite (72 checks)
+tests/regress.py   End-to-end test suite (84 checks)
 ```
 
 The scene JSON is the source of truth. The physics world is rebuilt from it on every edit and on Stop,
@@ -119,7 +127,7 @@ message). Things that fall off the edge of the world are removed while playing a
 
 `tests/regress.py` drives the real app in a browser and checks every feature: all tools, undo/redo, Play/Stop,
 the inspector, water, breaking joints, buttons and wires, all eight challenges (not winnable by doing nothing, winnable
-with the intended trick), blocked tools, the tutorial, graph and forces, every material and wind, all parts and group moves/copies, gallery, share links, pinch-zoom, smooth camera,
+with the intended trick), blocked tools, the tutorial, graph and forces, every material and wind, all parts and group moves/copies, selecting several things and saving your own parts, gallery, share links, pinch-zoom, smooth camera,
 limits, and every button.
 
 ```bash
