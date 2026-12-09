@@ -5,13 +5,20 @@ import {
   World, Circle, Box, Chain, Polygon,
   RevoluteJoint, WeldJoint, DistanceJoint, RopeJoint, MouseJoint,
 } from 'planck';
-import { MATERIALS } from './scene.js';
+import { MATERIALS, WIND_DIRS } from './scene.js';
 import { triangulate, signedArea, centroid } from './geometry.js';
 
 export const MOTOR_TORQUE = 600;
-export const SENSOR_KINDS = new Set(['water', 'goal', 'star', 'button']);
+export const SENSOR_KINDS = new Set(['water', 'goal', 'star', 'button', 'wind']);
 const WATER_DENSITY = 1.2;  // a bit denser than "Normal", so normal stuff just floats
 const BREAK_FORCE = { glue: 140, rope: 110, spring: 140, hinge: 180, motor: 220 };
+const SHATTER_SPEED = 7;      // glass breaks when it hits something this hard (m/s change)
+const MAGNET_RANGE = 7;       // metres
+const MAGNET_PULL = 45;       // pull at 1 m, as acceleration of the attracted thing (m/s²)
+const WIND_SPEED = 6;         // m/s: wind pushes things until they move this fast with it
+const WIND_GRIP = 1.5;        // how hard it pushes per metre of the object's size per m/s of difference
+const MAX_STICKS = 150;
+const mat = (b) => MATERIALS[b.getUserData()?.material] || MATERIALS.normal;
 export const rocketForce = (mass) => 15 * mass; // 1.5× its own weight: enough to lift off
 
 export class Physics {
@@ -33,16 +40,24 @@ export class Physics {
     this.off = new Set();        // motors/rockets that are switched off
     this.flipped = new Set();    // motors/rockets running the other way
     this.pressCount = new Map(); // button id -> how many things are touching it
-    this.forceLog = new Map();   // planck body -> { rocket: {x,y}, water: {x,y} } from the last step
+    this.forceLog = new Map();   // planck body -> { rocket, water, wind, magnet: {x,y} } from the last step
+    this.onShatter = null;       // (world point) when glass breaks
+    this.stickQueue = [];        // sticky contacts to turn into welds after the step
+    this.shatterQueue = new Set();
+    this.stuckPairs = new Set();
   }
   logForce(b, kind, f) {
     let e = this.forceLog.get(b);
-    if (!e) { e = { rocket: { x: 0, y: 0 }, water: { x: 0, y: 0 } }; this.forceLog.set(b, e); }
+    if (!e) { e = { rocket: { x: 0, y: 0 }, water: { x: 0, y: 0 }, wind: { x: 0, y: 0 }, magnet: { x: 0, y: 0 } }; this.forceLog.set(b, e); }
     e[kind].x += f.x; e[kind].y += f.y;
   }
 
   build(scene) {
     this.scene = scene;
+    this.stickQueue = [];
+    this.shatterQueue = new Set();
+    this.stuckPairs = new Set();
+    this.shardCount = 0;
     scene.thrusters ||= [];
     scene.wires ||= [];
     this.jointsById.clear();
@@ -69,6 +84,8 @@ export class Physics {
         return;
       }
       fresh.add(c);
+      const A = fA.getBody(), B = fB.getBody();
+      if ((mat(A).sticky || mat(B).sticky) && (A.isDynamic() || B.isDynamic())) this.stickQueue.push(c);
     });
     this.world.on('end-contact', (c) => {
       const fA = c.getFixtureA(), fB = c.getFixtureB();
@@ -84,9 +101,17 @@ export class Physics {
       const A = c.getFixtureA().getBody(), B = c.getFixtureB().getBody();
       const mA = A.getMass(), mB = B.getMass();
       const m = mA && mB ? Math.min(mA, mB) : (mA || mB);
-      if (m) this.onImpact(n / m, A, B);
+      if (!m) return;
+      const dv = n / m;
+      // glass breaks on a hard hit (using its own speed change)
+      for (const g of [A, B]) {
+        if (mat(g).fragile && g.isDynamic() && n / g.getMass() > SHATTER_SPEED) this.shatterQueue.add(g);
+      }
+      this.onImpact(dv, A, B);
     });
 
+    // pieces that share a `noCollide` tag (e.g. a windmill's tower and blades) pass through each other
+    const ghostIndex = new Map();
     for (const sb of scene.bodies) {
       const sensor = SENSOR_KINDS.has(sb.kind);
       const body = this.world.createBody({
@@ -96,6 +121,10 @@ export class Physics {
       });
       const m = MATERIALS[sb.material] || MATERIALS.normal;
       const fx = { density: m.density, friction: m.friction, restitution: m.restitution };
+      if (sb.noCollide) {
+        if (!ghostIndex.has(sb.noCollide)) ghostIndex.set(sb.noCollide, -(ghostIndex.size + 1));
+        fx.filterGroupIndex = ghostIndex.get(sb.noCollide);
+      }
       switch (sb.kind) {
         case 'circle': body.createFixture({ shape: new Circle(sb.r), ...fx }); break;
         case 'box': body.createFixture({ shape: new Box(sb.w / 2, sb.h / 2), ...fx }); break;
@@ -107,6 +136,7 @@ export class Physics {
         case 'line':
         case 'ground': body.createFixture({ shape: new Chain(sb.points, false), ...fx }); break;
         case 'water':
+        case 'wind':
         case 'goal': body.createFixture({ shape: new Box(sb.w / 2, sb.h / 2), isSensor: true }); break;
         case 'star': body.createFixture({ shape: new Circle(0.45), isSensor: true }); break;
         case 'button': body.createFixture({ shape: new Box(0.6, 0.25, { x: 0, y: 0.05 }), isSensor: true }); break;
@@ -240,7 +270,11 @@ export class Physics {
     }
     this.applyRockets();
     this.applyWater();
+    this.applyWind();
+    this.applyMagnets();
     this.world.step(dt, 8, 3);
+    this.makeSticks();
+    this.shatter();
     this.checkBreaks(dt);
     this.removeLost();
   }
@@ -316,6 +350,110 @@ export class Physics {
         }
       }
       if (totalArea) b.applyTorque(-b.getAngularVelocity() * Math.min(1, totalArea) * 0.8, true);
+    }
+  }
+
+  // Wind pushes things inside the zone; bigger things catch more wind, so light big things fly.
+  applyWind() {
+    const winds = this.order.filter((b) => b.getUserData()?.kind === 'wind').map((b) => b.getUserData());
+    if (!winds.length) return;
+    for (const b of this.order) {
+      if (!b.isDynamic()) continue;
+      const p = b.getWorldCenter();
+      for (const w of winds) {
+        if (Math.abs(p.x - w.x) > w.w / 2 || Math.abs(p.y - w.y) > w.h / 2) continue;
+        // like real wind: push only until the thing moves along with the wind
+        const d = WIND_DIRS[w.dir] || WIND_DIRS.right, v = b.getLinearVelocity();
+        const size = Math.sqrt(b.getMass() / mat(b).density);
+        const push = WIND_GRIP * size * Math.max(0, WIND_SPEED - (v.x * d.x + v.y * d.y));
+        const f = { x: d.x * push, y: d.y * push };
+        b.applyForceToCenter(f, true);
+        this.logForce(b, 'wind', f);
+      }
+    }
+  }
+
+  // Magnets pull metal and other magnets (and get pulled back the same amount).
+  applyMagnets() {
+    const magnets = this.order.filter((b) => mat(b).magnet);
+    if (!magnets.length) return;
+    const metals = this.order.filter((b) => mat(b).magnetic);
+    const done = new Set();
+    for (const M of magnets) {
+      for (const B of metals) {
+        if (B === M || done.has(B)) continue; // magnet–magnet pairs are handled once
+        if (!M.isDynamic() && !B.isDynamic()) continue;
+        const pm = M.getWorldCenter(), pb = B.getWorldCenter();
+        const dx = pm.x - pb.x, dy = pm.y - pb.y, d = Math.hypot(dx, dy);
+        if (d > MAGNET_RANGE || d < 1e-3) continue;
+        const mass = Math.min(B.getMass() || M.getMass(), M.getMass() || B.getMass());
+        const f = (MAGNET_PULL * mass) / Math.max(d * d, 0.5);
+        const fx = (dx / d) * f, fy = (dy / d) * f;
+        if (B.isDynamic()) { B.applyForceToCenter({ x: fx, y: fy }, true); this.logForce(B, 'magnet', { x: fx, y: fy }); }
+        if (M.isDynamic()) { M.applyForceToCenter({ x: -fx, y: -fy }, true); this.logForce(M, 'magnet', { x: -fx, y: -fy }); }
+      }
+      done.add(M);
+    }
+  }
+
+  // Sticky things glue themselves to whatever they touch (only while playing; Stop undoes it).
+  makeSticks() {
+    const queue = this.stickQueue;
+    this.stickQueue = [];
+    for (const c of queue) {
+      if (this.stuckPairs.size >= MAX_STICKS) return;
+      const A = c.getFixtureA().getBody(), B = c.getFixtureB().getBody();
+      if (!this.order.includes(A) || !this.order.includes(B)) continue; // one of them broke or fell away
+      const key = [A.getUserData()?.id ?? 'x', B.getUserData()?.id ?? 'y'].sort().join('|');
+      if (this.stuckPairs.has(key)) continue;
+      let p;
+      try { p = c.getWorldManifold(null)?.points?.[0]; } catch { p = null; }
+      if (!p) p = B.getWorldCenter();
+      this.stuckPairs.add(key);
+      const j = new WeldJoint({}, A, B, { x: p.x, y: p.y });
+      j.setUserData({ kind: 'sticky', runtime: true });
+      this.world.createJoint(j);
+    }
+  }
+
+  // Glass that was hit hard breaks into triangle shards that fly apart.
+  shatter() {
+    if (!this.shatterQueue.size) return;
+    const queue = [...this.shatterQueue];
+    this.shatterQueue.clear();
+    for (const body of queue) {
+      const i = this.order.indexOf(body);
+      if (i < 0) continue;
+      const sb = body.getUserData(), c = body.getWorldCenter(), v = body.getLinearVelocity(), w = body.getAngularVelocity();
+      const pieces = [];
+      for (let f = body.getFixtureList(); f; f = f.getNext()) {
+        let outline = fixtureOutline(body, f);
+        if (outline.length > 8) outline = outline.filter((_, k) => k % 2 === 0); // circles: fewer, bigger shards
+        const mid = centroid(outline);
+        for (let k = 0; k < outline.length; k++) {
+          const a = outline[k], b2 = outline[(k + 1) % outline.length], m = { x: (a.x + b2.x) / 2, y: (a.y + b2.y) / 2 };
+          pieces.push([mid, a, m], [mid, m, b2]);
+        }
+      }
+      this.world.destroyBody(body);
+      this.order.splice(i, 1);
+      this.bodies.delete(sb.id);
+      for (const tri of pieces) {
+        const tc = { x: (tri[0].x + tri[1].x + tri[2].x) / 3, y: (tri[0].y + tri[1].y + tri[2].y) / 3 };
+        if (Math.abs(cross3(tri)) < 0.004) continue;
+        const shard = this.world.createBody({ type: 'dynamic', position: tc });
+        try {
+          shard.createFixture({ shape: new Polygon(tri.map((q) => ({ x: q.x - tc.x, y: q.y - tc.y }))), density: 2.5, friction: 0.3, restitution: 0.1 });
+        } catch { this.world.destroyBody(shard); continue; }
+        const out = { x: tc.x - c.x, y: tc.y - c.y }, len = Math.hypot(out.x, out.y) || 1;
+        const kick = 2 + Math.random() * 2;
+        shard.setLinearVelocity({ x: v.x + (out.x / len) * kick - w * out.y, y: v.y + (out.y / len) * kick + w * out.x });
+        shard.setAngularVelocity((Math.random() - 0.5) * 10);
+        shard.setUserData({ id: `shard-${this.shardCount++}`, kind: 'shard', color: sb.color, material: 'glass' });
+        this.order.push(shard);
+        this.bodies.set(shard.getUserData().id, shard);
+      }
+      this.onShatter?.(c, sb);
     }
   }
 
@@ -451,6 +589,7 @@ function clipToRect(poly, x0, y0, x1, y1) {
   return out;
 }
 const lerpAt = (a, b, t) => ({ x: a.x + (b.x - a.x) * t, y: a.y + (b.y - a.y) * t });
+const cross3 = ([a, b, c]) => ((b.x - a.x) * (c.y - a.y) - (b.y - a.y) * (c.x - a.x)) / 2;
 
 export function distToSegment(p, a, b) {
   const dx = b.x - a.x, dy = b.y - a.y;

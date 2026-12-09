@@ -18,6 +18,7 @@ Then open the address Vite prints (usually http://localhost:5173).
 
 | Tool | What it does |
 |---|---|
+| 🧩 Parts | Ready-made machines: 🚗 car, 🌾 windmill, 🚀 rocket ship, 🏹 catapult, 🎢 seesaw, ⛵ sail boat, 🌉 rope bridge, 🕰️ pendulum, 🏗️ magnet crane, 🁢 dominoes, 🧱 box tower. Pick one, then tap (or drag to aim) where it goes |
 | ✋ Move | Drag shapes around; tap one to pin, turn, recolour or delete it. Tap a pin, motor, spring or rope to flip or delete it. While playing: grab and throw things. Drag empty space to look around. |
 | ⚽ Ball / 📦 Box | Tap to drop one, or drag to choose the size |
 | 🖍️ Draw | Draw any shape with your finger; it falls and rolls like a real object |
@@ -27,12 +28,28 @@ Then open the address Vite prints (usually http://localhost:5173).
 | 🧴 Glue | Tap one shape, then the other: they become one solid piece (a purple glue stick shows the link). Tapping where two shapes overlap glues them straight away |
 | 🌀 Spring / 🪢 Rope | Drag from one thing to another (or to the background) |
 | 🚀 Rocket | Drag on a shape in the direction it should fly (a tap points it up). Tap it with ✋ to flip or delete |
+| 🌬️ Wind | Drag to make a windy area; tap it with ✋ to pick ⬅ ⬆ ⬇ ➡. Wind pushes things until they move along with it, so light, big things fly and heavy things hardly notice |
 | 💧 Water | Drag to make a pool. Light and Slippy things float, Heavy things sink, boats turn upright |
 | 🔘 Button / 🔌 Wire | "When → then" logic. Place a button, then wire it to motors or rockets (tap the button, then the motor/rocket). When something touches the button it ▶ starts them (they wait until then), ⏸ stops them or 🔄 flips their direction; tap the button with ✋ to choose |
 | 🎯 Goal / ⭐ Star | Make your own challenges: bring the 👑 hero (or anything, if there's no hero) into the goal; stars are bonus |
 | 🧽 Erase | Tap or swipe to delete. A swipe that starts on a joint only erases joints, so the shapes under it stay |
 
-**Stuff** (right side): Normal, Bouncy, Slippy, Heavy, Light. Pick one before drawing, or select a shape and tap one to change it.
+**Stuff** (right side): pick one before drawing, or select a shape and tap one to change it.
+
+| Stuff | |
+|---|---|
+| 🧱 Normal · 🏀 Bouncy · 🧊 Slippy · 🪨 Heavy · 🎈 Light | the basics |
+| 🛞 Rubber | grippy and bouncy |
+| 🍯 Sticky | glues itself to whatever it touches while playing (Stop un-sticks it) |
+| 🪟 Glass | shatters into pieces when it hits something hard (a glass 👑 hero that breaks can't win) |
+| 🔩 Metal | heavy, goes *clang*, and magnets pull it |
+| 🧲 Magnet | pulls metal and other magnets (pinned magnets make great cranes) |
+
+Every material has its own sound when it hits something: knock, boing, clang, tink, squish, and a crash when glass breaks.
+The 🧪 **Lab** example shows them all, plus an upward wind.
+
+**Machines move as one:** a placed part is one piece. ✋ drags the whole car, ⟲ ⟳ turn it, 🗑 and 🧽 delete all of it, and
+📋 **Copy** makes another one next to it (works on any shape too). ✂️ **Take apart** splits it into loose pieces to tinker with.
 
 **Snap!** Tap a pin, glue, spring or rope with ✋ and press 💥 Breakable: it snaps if pulled too hard. Great for bridges.
 
@@ -80,6 +97,7 @@ src/learn.js       Speed/height graph and the Forces view
 src/worlds.js      "My worlds" gallery, share links + QR codes, installing as an app
 src/scene.js       Scene model (plain JSON), materials, example worlds
 src/levels.js      Challenge levels
+src/parts.js       Ready-made parts (🧩) + copying pieces with their joints, rockets and wires
 src/physics.js     The only file that talks to Planck: builds the world, rockets, water, breaking, hit-tests
 src/render.js      Canvas drawing + camera
 src/geometry.js    Freehand shape simplify + triangulate (no extra libraries)
@@ -88,7 +106,7 @@ src/gallery.js     "My worlds" storage
 src/sound.js       Synthesized sound effects (Web Audio, no sound files)
 src/vendor/        qrcode-generator (MIT, Kazuhiko Arase)
 public/            App icons, manifest and service worker (offline support)
-tests/regress.py   End-to-end test suite (47 checks)
+tests/regress.py   End-to-end test suite (72 checks)
 ```
 
 The scene JSON is the source of truth. The physics world is rebuilt from it on every edit and on Stop,
@@ -101,7 +119,7 @@ message). Things that fall off the edge of the world are removed while playing a
 
 `tests/regress.py` drives the real app in a browser and checks every feature: all tools, undo/redo, Play/Stop,
 the inspector, water, breaking joints, buttons and wires, all eight challenges (not winnable by doing nothing, winnable
-with the intended trick), blocked tools, the tutorial, graph and forces, gallery, share links, pinch-zoom, smooth camera,
+with the intended trick), blocked tools, the tutorial, graph and forces, every material and wind, all parts and group moves/copies, gallery, share links, pinch-zoom, smooth camera,
 limits, and every button.
 
 ```bash

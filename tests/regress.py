@@ -1,4 +1,4 @@
-"""Physix regression suite: drives the real app in Chromium and checks every feature (47 checks).
+"""Physix regression suite: drives the real app in Chromium and checks every feature (72 checks).
 Usage:  npm run dev   (in another terminal)   then:   python3 tests/regress.py http://localhost:5173 [--quick]
 Needs:  pip install playwright && playwright install chromium   (--quick skips the slow "can it be won by doing nothing" waits)"""
 from playwright.sync_api import sync_playwright
@@ -257,6 +257,105 @@ with sync_playwright() as p:
     has_water = pg.evaluate("[...window.__physix.physics.forceLog.values()].some(f=>Math.abs(f.water.y)>0)")
     check('water forces are measured for the arrows', has_water)
     pg.keyboard.press('Escape')
+
+    # ---- materials and wind (Lab example)
+    fresh(pg, 'lab'); pg.keyboard.press(' ')
+    peak = {'rubber': 0, 'normal': 0}
+    for i in range(30):
+        pg.wait_for_timeout(100)
+        if i > 12:
+            r = pg.evaluate("""(()=>{const o={}; for (const b of window.__physix.physics.order){const s=b.getUserData();
+              if(s.kind==='circle'&&(s.material==='rubber'||s.material==='normal')&&s.x>5) o[s.material]=b.getPosition().y;} return o})()""")
+            for k in peak: peak[k] = max(peak[k], r.get(k, 0))
+    lab = pg.evaluate("""(()=>{const {physics}=window.__physix;
+      let sticks=0; for (let j=physics.world.getJointList(); j; j=j.getNext()) if (j.getUserData()?.kind==='sticky') sticks++;
+      const light = physics.order.find(b=>b.getUserData().material==='light'), heavy = physics.order.find(b=>b.getUserData().material==='heavy');
+      return { shards: physics.order.filter(b=>b.getUserData().kind==='shard').length,
+               metals: physics.order.filter(b=>b.getUserData().material==='metal').map(b=>{const p=b.getPosition(); return Math.hypot(p.x+2,p.y-2.4)}),
+               sticks, lightY: light.getPosition().y, heavyY: heavy.getPosition().y }; })()""")
+    check('glass shatters into shards when it falls', lab['shards'] >= 6, lab['shards'])
+    check('magnet pulls metal in', max(lab['metals']) < 2.2, [round(m, 2) for m in lab['metals']])
+    check('sticky ball glues itself on', lab['sticks'] >= 1)
+    check('wind lifts light things, not heavy ones', lab['lightY'] > 4 and lab['heavyY'] < 1, f"{lab['lightY']:.1f} / {lab['heavyY']:.1f}")
+    check('rubber bounces higher than normal', peak['rubber'] > peak['normal'] + 1, {k: round(v, 2) for k, v in peak.items()})
+    pg.keyboard.press('Escape'); pg.wait_for_timeout(1500)
+    check('Stop brings the glass back whole', pg.evaluate("window.__physix.physics.order.some(b=>b.getUserData().material==='glass' && b.getUserData().kind==='box')"))
+
+    # ---- wind tool + direction
+    fresh(pg, 'empty')
+    tool(pg, 'v'); drag(pg, [(500, 300), (800, 500)])
+    tool(pg, '1'); pg.mouse.click(650, 400); pg.click('[data-act="wind-left"]')
+    check('wind tool + direction buttons', scene(pg, "s.bodies.find(b=>b.kind==='wind').dir") == 'left')
+    pg.click('[data-material="glass"]'); tool(pg, '3'); pg.mouse.click(400, 200)
+    check('new shapes take the material colour', scene(pg, "s.bodies.find(b=>b.kind==='box').color") == '#81d4fa')
+
+    # ---- a broken glass hero cannot win (its shards don't count)
+    fresh(pg, 'empty')
+    pg.evaluate("""(()=>{const s=window.__physix.state.scene;
+      s.bodies.push({id:'h',kind:'box',x:0,y:9,angle:0.3,w:1.2,h:1.2,fixed:false,material:'glass',color:'#81d4fa',hero:true});
+      s.bodies.push({id:'g',kind:'goal',x:2.5,y:1,angle:0,w:2,h:2,fixed:true,material:'normal',color:'#6bcb77'});
+      localStorage.setItem('physix.scene.v1', JSON.stringify(s));})()""")
+    pg.goto(URL); pg.wait_for_timeout(300); pg.keyboard.press(' '); pg.wait_for_timeout(3500)
+    broke = pg.evaluate("!window.__physix.physics.bodies.has('h')")
+    check('a broken glass hero does not win', broke and not pg.is_visible('#win'), f'broke={broke}')
+    pg.keyboard.press('Escape')
+
+    # ---- share keeps wind direction and materials
+    fresh(pg, 'lab'); pg.click('#btn-share'); pg.wait_for_timeout(300); link = pg.input_value('#share-link'); pg.click('#share-close')
+    f3 = br.new_context(viewport={'width': 1280, 'height': 800}).new_page()
+    f3.goto(link.replace(BASE + '/', BASE + '/?debug')); f3.wait_for_timeout(600)
+    check('shared world keeps wind and new materials', f3.evaluate("(()=>{const s=window.__physix.state.scene; return s.bodies.some(b=>b.kind==='wind'&&b.dir==='up') && ['glass','metal','magnet','sticky','rubber'].every(m=>s.bodies.some(b=>b.material===m))})()"))
+
+    # ---- 🧩 parts: picker, placing, groups
+    fresh(pg, 'empty')
+    tool(pg, 'p'); pg.wait_for_timeout(400)
+    check('parts picker shows 11 parts with drawn pictures', pg.locator('.part-card').count() == 11 and pg.locator('.part-card canvas[data-drawn]').count() == 11)
+    pg.locator('[data-part="car"]').click(); pg.mouse.click(400, 630)
+    car = scene(pg, "(()=>{const g=s.bodies.find(b=>b.group).group; return {n:s.bodies.filter(b=>b.group===g).length, motors:s.joints.filter(j=>j.kind==='motor').length}})()")
+    check('placing a car adds one grouped machine', car == {'n': 3, 'motors': 2}, car)
+    pos = lambda: scene(pg, "s.bodies.filter(b=>b.group).map(b=>[+b.x.toFixed(2), +b.y.toFixed(2), +(b.angle||0).toFixed(3)])")
+    p0 = pos(); tool(pg, '1'); drag(pg, [(400, 568), (520, 508)])
+    p1 = pos()
+    moved = [(round(b[0]-a[0], 1), round(b[1]-a[1], 1)) for a, b in zip(p0, p1)]
+    check('dragging a part moves the whole machine', len(set(moved)) == 1 and moved[0][0] > 2, moved)
+    pg.click('[data-act="rotl"]'); p2 = pos()
+    check('turning a part turns every piece around its middle', all(abs(b[2] - a[2] - 0.262) < 0.01 for a, b in zip(p1, p2)) and p2[1][:2] != p1[1][:2])
+    pg.click('[data-act="copy"]')
+    check('copy makes a second machine with its motors', scene(pg, "[s.bodies.filter(b=>b.group).length, s.joints.filter(j=>j.kind==='motor').length, new Set(s.bodies.map(b=>b.group).filter(Boolean)).size]") == [6, 4, 2])
+    pg.click('[data-act="ungroup"]')
+    check('take apart ungroups the pieces', scene(pg, "s.bodies.filter(b=>b.group).length") == 3)
+    pg.click('[data-act="delete"]')
+    check('deleting a piece of a taken-apart machine deletes only that piece', scene(pg, "s.bodies.length") == 6)
+    tool(pg, 'e')
+    first_group_body = pg.evaluate("(()=>{const {state,physics,cam}=window.__physix; const b=state.scene.bodies.find(b=>b.group); const r=document.getElementById('canvas').getBoundingClientRect(); return [r.left + r.width/2 + (b.x-cam.x)*cam.scale, r.top + r.height/2 - (b.y-cam.y)*cam.scale]})()")
+    pg.mouse.click(*first_group_body)
+    check('erasing a part erases the whole machine', scene(pg, "s.bodies.filter(b=>b.group).length") == 0 and scene(pg, "s.joints.filter(j=>j.kind==='motor').length") == 0)
+    # bridge: background pins follow when the bridge is moved
+    fresh(pg, 'empty'); tool(pg, 'p'); pg.locator('[data-part="bridge"]').click(); pg.mouse.click(640, 630)
+    a0 = scene(pg, "s.joints.filter(j=>!j.a||!j.b).map(j=>j.a?j.lb:j.la).map(p=>[+p.x.toFixed(2),+p.y.toFixed(2)])")
+    tool(pg, '1'); drag(pg, [(660, 510), (720, 470)])
+    a1 = scene(pg, "s.joints.filter(j=>!j.a||!j.b).map(j=>j.a?j.lb:j.la).map(p=>[+p.x.toFixed(2),+p.y.toFixed(2)])")
+    check('moving a bridge takes its background pins along', a0 != a1 and abs((a1[0][0]-a0[0][0]) - (a1[1][0]-a0[1][0])) < 0.01, [a0, a1])
+    # each machine does its job
+    jobs = {
+        'car': ("s.material==='normal'&&s.kind==='box'", 'x', 3),
+        'rocketship': ("s.kind==='box'", 'y', 2),
+        'catapult': ("s.kind==='circle'", 'x', 5),
+        'crane': ("s.material==='metal'", 'y', 0.5),
+        'windmill': ("s.material==='light'", 'a', 1),
+    }
+    for pid, (cond, axis, need) in jobs.items():
+        fresh(pg, 'empty'); tool(pg, 'p'); pg.locator(f'[data-part="{pid}"]').click(); pg.mouse.click(640, 630)
+        get = f"(()=>{{const b=window.__physix.physics.order.find(b=>{{const s=b.getUserData(); return s.group && ({cond})}}); const p=b.getPosition(); return {{x:p.x, y:p.y, a:b.getAngle()}}}})()"
+        v0 = pg.evaluate(get); pg.keyboard.press(' '); pg.wait_for_timeout(2500); v1 = pg.evaluate(get); pg.keyboard.press('Escape')
+        change = abs(v1[axis] - v0[axis])
+        check(f'part "{pid}" works when played', change > need, round(change, 1))
+    # share keeps parts as parts
+    fresh(pg, 'empty'); tool(pg, 'p'); pg.locator('[data-part="windmill"]').click(); pg.mouse.click(640, 630)
+    pg.click('#btn-share'); pg.wait_for_timeout(300); link = pg.input_value('#share-link'); pg.click('#share-close')
+    f4 = br.new_context(viewport={'width': 1280, 'height': 800}).new_page()
+    f4.goto(link.replace(BASE + '/', BASE + '/?debug')); f4.wait_for_timeout(600)
+    check('shared machines stay grouped and keep their see-through pieces', f4.evaluate("(()=>{const s=window.__physix.state.scene; const g=s.bodies.filter(b=>b.group); return g.length===3 && g.every(b=>b.noCollide)})()"))
 
     check('no errors in the console', not errors, errors[:3])
     br.close()

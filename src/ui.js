@@ -1,13 +1,15 @@
 // Building the toolbar and buttons, keeping them in sync with the state, the inspector, keyboard shortcuts, files.
 import * as sound from './sound.js';
 import { LEVELS, levelIndex } from './levels.js';
-import { SENSOR_KINDS } from './physics.js';
 import { MATERIALS, TEMPLATES, nextColor } from './scene.js';
 import { sanitizeScene } from './share.js';
-import { $, TOOLS, cam, canvas, commit, findBody, findJoint, findRocket, findWire, flash, onUpdateUI, physics, redo, removeBody, setScene, state, stop, togglePlay, undo, updateHint, updateUI } from './app.js';
+import { $, LIMITS, LIMIT_MSG, TOOLS, cam, canvas, commit, findBody, findJoint, findRocket, findWire, flash, groupOf, onUpdateUI, physics, redo, registerPartNames, removeBody, setScene, state, stop, togglePlay, transformPieces, undo, updateHint, updateUI } from './app.js';
 import { anyModalOpen, copyLink, saveCurrentWorld, showGallery, showShare } from './worlds.js';
 import { removeThing } from './input.js';
 import { toggleGraph, renderLearning } from './learn.js';
+import { PARTS, buildPart, bounds, copyPieces } from './parts.js';
+import { Physics, SENSOR_KINDS } from './physics.js';
+import { Camera, PX_PER_M, render } from './render.js';
 import { loadLevel, showLevels, updateBanner } from './challenges.js';
 
 // ---------------------------------------------------------------- UI building
@@ -32,7 +34,14 @@ export function buildUI() {
     b.onclick = () => {
       state.material = id;
       const sb = state.selectedId && state.mode === 'edit' ? findBody(state.selectedId) : null;
-      if (sb && !SENSOR_KINDS.has(sb.kind)) commit(() => { findBody(sb.id).material = id; });
+      if (sb && !SENSOR_KINDS.has(sb.kind)) {
+        commit(() => {
+          const b = findBody(sb.id), was = MATERIALS[b.material]?.color;
+          b.material = id;
+          if (m.color) b.color = m.color;                 // e.g. glass looks like glass
+          else if (was && b.color === was) b.color = nextColor();
+        });
+      }
       flash(`${m.icon} New shapes will be ${m.label.toLowerCase()}`);
       updateUI();
     };
@@ -55,6 +64,7 @@ export function buildUI() {
   };
 
   $('btn-levels').onclick = showLevels;
+  $('parts-close').onclick = () => { $('parts').hidden = true; };
   $('levels-close').onclick = () => { $('levels').hidden = true; };
   $('win-again').onclick = () => { stop(); };
   $('win-keep').onclick = () => { $('win').hidden = true; state.paused = false; updateUI(); };
@@ -120,7 +130,38 @@ export function buildUI() {
     }
     const id = state.selectedId;
     if (!act || !id) return;
-    if (act === 'delete') { commit((s) => removeBody(s, id)); state.selectedId = null; sound.erase(); updateUI(); return; }
+    if (act === 'delete') {
+      const ids = groupOf(id);
+      commit((s) => ids.forEach((x) => removeBody(s, x))); state.selectedId = null; sound.erase(); updateUI(); return;
+    }
+    if (act === 'copy') {
+      const ids = groupOf(id), bb = bounds(state.scene.bodies.filter((b) => ids.includes(b.id)));
+      const copy = copyPieces(state.scene, ids, bb.x1 - bb.x0 + 0.6, 0);
+      if (state.scene.bodies.length - 1 + copy.bodies.length > LIMITS.bodies) { flash(LIMIT_MSG.bodies); return; }
+      commit((s) => { s.bodies.push(...copy.bodies); s.joints.push(...copy.joints); s.thrusters.push(...copy.thrusters); (s.wires ||= []).push(...copy.wires); });
+      state.selectedId = copy.bodies[0].id;
+      sound.pop(); flash('📋 Copied!'); updateUI(); return;
+    }
+    if (act === 'ungroup') {
+      const ids = groupOf(id);
+      commit((s) => s.bodies.forEach((b) => { if (ids.includes(b.id)) delete b.group; }));
+      flash('✂️ Taken apart – now every piece moves on its own'); return;
+    }
+    if ((act === 'rotl' || act === 'rotr') && findBody(id).group) {
+      const ids = groupOf(id), bodies = state.scene.bodies.filter((b) => ids.includes(b.id));
+      const cx = bodies.reduce((a, b) => a + b.x, 0) / bodies.length, cy = bodies.reduce((a, b) => a + b.y, 0) / bodies.length;
+      const t = act === 'rotl' ? Math.PI / 12 : -Math.PI / 12, c = Math.cos(t), s2 = Math.sin(t);
+      const turn = (q) => ({ x: cx + (q.x - cx) * c - (q.y - cy) * s2, y: cy + (q.x - cx) * s2 + (q.y - cy) * c });
+      turn.turn = t;
+      commit((s) => transformPieces(s, ids, turn));
+      return;
+    }
+    if (act.startsWith('wind-')) {
+      const dir = act.slice(5);
+      commit(() => { findBody(id).dir = dir; });
+      flash({ left: '⬅ The wind blows left', right: '➡ The wind blows right', up: '⬆ The wind blows up', down: '⬇ The wind blows down' }[dir]);
+      return;
+    }
     if (act.startsWith('do-')) {
       const action = act.slice(3);
       commit(() => { findBody(id).action = action; });
@@ -152,6 +193,7 @@ export const isBlocked = (id) => (state.scene.blockedTools || []).includes(id);
 export function selectTool(id) {
   if (state.mode === 'run' && id !== 'hand') { flash('⏹ Press Stop first to build things'); return; }
   if (isBlocked(id)) { flash('🚫 Not in this challenge – try another way!'); return; }
+  if (id === 'parts') { showParts(); return; }
   state.tool = id;
   state.glueFirst = null;
   state.wireFirst = null;
@@ -188,14 +230,19 @@ export function renderControls() {
   else if (sel) {
     show.add('delete');
     if (['circle', 'box', 'poly'].includes(sel.kind)) ['fixed', 'follow', 'hero', 'graph', 'rotl', 'rotr', 'color'].forEach((a) => show.add(a));
+    if (!SENSOR_KINDS.has(sel.kind) && sel.kind !== 'ground') show.add('copy');
+    if (sel.group) show.add('ungroup');
     else if (sel.kind === 'line') ['rotl', 'rotr', 'color'].forEach((a) => show.add(a));
     else if (sel.kind === 'button') ['do-start', 'do-stop', 'do-flip'].forEach((a) => show.add(a));
+    else if (sel.kind === 'wind') ['wind-left', 'wind-up', 'wind-down', 'wind-right'].forEach((a) => show.add(a));
   }
   const insp = $('inspector');
   insp.hidden = !show.size;
   insp.querySelectorAll('button').forEach((b) => { b.hidden = !show.has(b.dataset.act); });
   const onState = { fixed: sel?.fixed, follow: sel && state.scene.followId === sel.id, hero: sel?.hero, break: selJ?.breakable,
     graph: sel && state.graphId === sel.id,
+    'wind-left': sel?.kind === 'wind' && sel.dir === 'left', 'wind-right': sel?.kind === 'wind' && (sel.dir ?? 'right') === 'right',
+    'wind-up': sel?.kind === 'wind' && sel.dir === 'up', 'wind-down': sel?.kind === 'wind' && sel.dir === 'down',
     'do-start': sel?.kind === 'button' && (sel.action ?? 'start') === 'start', 'do-stop': sel?.action === 'stop', 'do-flip': sel?.action === 'flip' };
   for (const [act, on] of Object.entries(onState)) insp.querySelector(`[data-act="${act}"]`).classList.toggle('on', !!on);
   updateBanner();
@@ -250,3 +297,55 @@ window.addEventListener('keydown', (e) => {
 
 onUpdateUI(renderControls);
 onUpdateUI(renderLearning);
+
+
+// ---------------------------------------------------------------- 🧩 parts picker
+let thumbsMade = false;
+export function showParts() {
+  if (state.mode === 'run') { flash('⏹ Press Stop first to build things'); return; }
+  const list = $('part-list');
+  if (!thumbsMade) {
+    thumbsMade = true;
+    for (const part of PARTS) {
+      const b = document.createElement('button');
+      b.className = 'part-card';
+      b.dataset.part = part.id;
+      const c = document.createElement('canvas');
+      const label = document.createElement('div');
+      label.className = 'title';
+      label.textContent = `${part.icon} ${part.title}`;
+      b.append(c, label);
+      b.onclick = () => {
+        state.partId = part.id;
+        state.tool = 'parts';
+        state.selectedId = null; state.selectedJointId = null;
+        $('parts').hidden = true;
+        updateUI();
+      };
+      list.appendChild(b);
+    }
+  }
+  $('parts').hidden = false;
+  // draw the thumbnails once the cards have a size
+  requestAnimationFrame(() => list.querySelectorAll('.part-card').forEach((card) => drawPartThumb(card.dataset.part, card.querySelector('canvas'))));
+}
+
+// Draw a part with the real renderer into a small canvas.
+function drawPartThumb(id, canvas) {
+  if (canvas.dataset.drawn) return;
+  canvas.dataset.drawn = '1';
+  const part = buildPart(id, 0, 0);
+  const world = { version: 1, gravity: true, bodies: part.bodies, joints: part.joints, thrusters: part.thrusters, wires: part.wires };
+  const ph = new Physics();
+  ph.build(world);
+  const bb = bounds(part.bodies);
+  const w = canvas.clientWidth || 150, h = canvas.clientHeight || 100;
+  const dpr = window.devicePixelRatio || 1;
+  canvas.width = Math.round(w * dpr); canvas.height = Math.round(h * dpr);
+  const cam = new Camera();
+  cam.x = (bb.x0 + bb.x1) / 2; cam.y = (bb.y0 + bb.y1) / 2;
+  cam.zoom = Math.min(w / (bb.x1 - bb.x0 + 1), h / (bb.y1 - bb.y0 + 1)) / PX_PER_M;
+  render(canvas.getContext('2d'), canvas, cam, ph, { mode: 'thumb', trails: new Map(), collected: new Set(), time: 0 });
+}
+
+registerPartNames(PARTS);

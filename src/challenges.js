@@ -20,6 +20,10 @@ physics.onSensor = (sb, other) => {
   }
 };
 physics.onBreak = () => { sound.snap(); flash('💥 Snap!'); };
+physics.onShatter = (point, sb) => {
+  sound.shatter();
+  flash(sb.hero ? '💥 Oh no, the hero broke! Press ⏹ Stop to try again' : '💥 Crash! The glass broke');
+};
 physics.onButton = (sb) => {
   sound.press();
   flash({ start: '🔘 Click! Go go go!', stop: '🔘 Click! Stop!', flip: '🔘 Click! Turn around!' }[sb.action ?? 'start']);
@@ -82,8 +86,10 @@ export function checkGoal(dt) {
   if (state.won) return;
   const goals = state.scene.bodies.filter((b) => b.kind === 'goal');
   if (!goals.length) return;
-  const heroes = physics.order.filter((b) => b.getUserData()?.hero);
-  const movers = heroes.length ? heroes : physics.order.filter((b) => b.isDynamic());
+  const heroIds = state.scene.bodies.filter((b) => b.hero).map((b) => b.id);
+  const movers = heroIds.length
+    ? heroIds.map((id) => physics.bodies.get(id)).filter(Boolean)   // a broken hero can't win
+    : physics.order.filter((b) => b.isDynamic());
   const inside = movers.some((b) => {
     const p = b.getPosition();
     return goals.some((g) => Math.abs(p.x - g.x) <= g.w / 2 && Math.abs(p.y - g.y) <= g.h / 2);

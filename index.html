@@ -57,7 +57,8 @@
     </div>
     <div id="forces-legend" hidden>
       <span style="color:#e53935">➜ gravity</span><span style="color:#1e88e5">➜ water</span>
-      <span style="color:#fb8c00">➜ rocket</span><span style="color:#43a047">➜ speed</span>
+      <span style="color:#fb8c00">➜ rocket</span><span style="color:#78909c">➜ wind</span>
+      <span style="color:#8e24aa">➜ magnet</span><span style="color:#43a047">➜ speed</span>
     </div>
     <div id="coach" hidden>
       <div id="coach-text"></div>
@@ -88,6 +89,12 @@
     <button data-act="do-start" title="When pressed: start its motors and rockets">▶ Starts</button>
     <button data-act="do-stop" title="When pressed: stop its motors and rockets">⏸ Stops</button>
     <button data-act="do-flip" title="When pressed: flip their direction">🔄 Flips</button>
+    <button data-act="wind-left" title="Wind blows left">⬅</button>
+    <button data-act="wind-up" title="Wind blows up">⬆</button>
+    <button data-act="wind-down" title="Wind blows down">⬇</button>
+    <button data-act="wind-right" title="Wind blows right">➡</button>
+    <button data-act="copy" title="Make a copy">📋 Copy</button>
+    <button data-act="ungroup" title="Take this machine apart into separate pieces">✂️ Take apart</button>
     <button data-act="delete" class="danger" title="Delete">🗑</button>
   </div>
 
@@ -96,6 +103,15 @@
       <h2>🏆 Challenges</h2>
       <div id="level-list"></div>
       <button id="levels-close">Close</button>
+    </div>
+  </div>
+
+  <div id="parts" class="modal" hidden>
+    <div class="sheet">
+      <h2>🧩 Parts</h2>
+      <p class="sub">Pick one, then tap where it should go</p>
+      <div id="part-list"></div>
+      <button id="parts-close">Close</button>
     </div>
   </div>
 

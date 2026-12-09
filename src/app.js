@@ -26,6 +26,7 @@ export function roomFor(kind) {
 
 export const TOOLS = [
   { id: 'hand',   icon: '✋', label: 'Move',   key: '1', hint: 'Drag shapes to move them · tap one to change or resize it', runHint: 'Grab things and throw them!' },
+  { id: 'parts',  icon: '🧩', label: 'Parts',  key: 'p', hint: 'Pick a ready-made machine to drop in' },
   { id: 'circle', icon: '⚽', label: 'Ball',   key: '2', hint: 'Tap for a ball, or drag to make it bigger' },
   { id: 'box',    icon: '📦', label: 'Box',    key: '3', hint: 'Tap for a box, or drag to draw one' },
   { id: 'draw',   icon: '🖍️', label: 'Draw',   key: '4', hint: 'Draw any shape with your finger – it will fall and roll!' },
@@ -37,6 +38,7 @@ export const TOOLS = [
   { id: 'rope',   icon: '🪢', label: 'Rope',   key: '0', hint: 'Drag from one thing to another to tie a rope' },
   { id: 'rocket', icon: '🚀', label: 'Rocket', key: 'r', hint: 'Drag on a shape in the direction it should fly (tap = up)' },
   { id: 'water',  icon: '💧', label: 'Water',  key: 'w', hint: 'Drag to fill a pool of water – light things float!' },
+  { id: 'wind',   icon: '🌬️', label: 'Wind',   key: 'v', hint: 'Drag to make a windy area – tap it with ✋ to change the direction' },
   { id: 'goal',   icon: '🎯', label: 'Goal',   key: 'g', hint: 'Drag to make a goal. Bring the 👑 hero (or anything) into it to win' },
   { id: 'star',   icon: '⭐', label: 'Star',   key: 's', hint: 'Tap to place a star to collect' },
   { id: 'button', icon: '🔘', label: 'Button', key: 'b', hint: 'Tap to place a button. Then use 🔌 Wire to connect it to a motor or rocket' },
@@ -61,6 +63,7 @@ export const state = {
   preview: null,
   glueFirst: null,       // first shape picked with the Glue tool: { id, local }
   wireFirst: null,       // first thing picked with the Wire tool: { kind: 'button' | 'target', id }
+  partId: null,          // which ready-made part the 🧩 tool places
   forcesOn: false,       // show force arrows while playing
   graphId: null,         // shape whose speed and height are graphed
   graphData: [],         // [{ t, speed, height }] for the last few seconds
@@ -139,6 +142,24 @@ export function pruneWires(scene) {
   const targets = new Set([...scene.joints.filter((j) => j.kind === 'motor').map((j) => j.id), ...(scene.thrusters || []).map((t) => t.id)]);
   scene.wires = (scene.wires || []).filter((w) => buttons.has(w.from) && targets.has(w.to));
 }
+// Parts placed together share a `group`: they move, turn, copy and get deleted as one.
+export const groupOf = (id) => {
+  const b = findBody(id);
+  return b?.group ? state.scene.bodies.filter((x) => x.group === b.group).map((x) => x.id) : [id];
+};
+const partNames = {};
+export const registerPartNames = (parts) => parts.forEach((p) => { partNames[p.id] = `${p.icon} ${p.title}`; });
+const partName = (id) => partNames[id] || 'part';
+
+// Move or turn some bodies (by id) in the scene, taking ropes/pins to the background along.
+export function transformPieces(scene, ids, fn) {
+  const set = new Set(ids);
+  for (const b of scene.bodies) if (set.has(b.id)) { const p = fn({ x: b.x, y: b.y }); b.x = p.x; b.y = p.y; b.angle = (b.angle || 0) + (fn.turn || 0); }
+  for (const j of scene.joints) {
+    if (!j.a && set.has(j.b)) j.la = fn(j.la);
+    if (!j.b && set.has(j.a)) j.lb = fn(j.lb);
+  }
+}
 export const findWire = (id) => (state.scene.wires || []).find((w) => w.id === id);
 
 export const findRocket = (id) => (state.scene.thrusters || []).find((t) => t.id === id);
@@ -194,6 +215,7 @@ export function flash(msg) {
 export function updateHint() {
   const t = TOOLS.find((x) => x.id === state.tool);
   let msg = t.hint;
+  if (t.id === 'parts' && state.partId) msg = `Tap where the ${partName(state.partId)} should go (drag to aim) · 🧩 to pick another`;
   if (state.mode === 'run') msg = state.paused ? '⏸ Paused – press Play to keep going' : (TOOLS[0].runHint);
   $('hint').textContent = msg;
 }

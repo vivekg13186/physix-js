@@ -7,7 +7,13 @@ export const MATERIALS = {
   ice:    { label: 'Slippy', icon: '🧊', density: 0.9, friction: 0.0, restitution: 0.05 },
   heavy:  { label: 'Heavy',  icon: '🪨', density: 6.0, friction: 0.7, restitution: 0.05 },
   light:  { label: 'Light',  icon: '🎈', density: 0.15, friction: 0.4, restitution: 0.3 },
+  rubber: { label: 'Rubber', icon: '🛞', density: 1.1, friction: 1.0, restitution: 0.6, color: '#455a64' },
+  sticky: { label: 'Sticky', icon: '🍯', density: 1.0, friction: 0.9, restitution: 0.0, color: '#ffb300', sticky: true },
+  glass:  { label: 'Glass',  icon: '🪟', density: 2.5, friction: 0.3, restitution: 0.1, color: '#81d4fa', fragile: true },
+  metal:  { label: 'Metal',  icon: '🔩', density: 4.0, friction: 0.4, restitution: 0.1, color: '#9e9e9e', magnetic: true },
+  magnet: { label: 'Magnet', icon: '🧲', density: 3.0, friction: 0.6, restitution: 0.1, color: '#e53935', magnetic: true, magnet: true },
 };
+export const WIND_DIRS = { right: { x: 1, y: 0 }, left: { x: -1, y: 0 }, up: { x: 0, y: 1 }, down: { x: 0, y: -1 } };
 
 export const PALETTE = ['#ff6b6b', '#ffd93d', '#6bcb77', '#4d96ff', '#c77dff', '#ff9f45', '#2ec4b6', '#f15bb5'];
 
@@ -47,6 +53,7 @@ export const poly = (x, y, points, material = 'normal', color = nextColor()) =>
 // Areas: water (things float), goal (bring the hero here), star (collect it)
 export const water = (x, y, w, h) => ({ id: uid(), kind: 'water', x, y, angle: 0, w, h, fixed: true, material: 'normal', color: '#4d96ff' });
 export const goal = (x, y, w, h) => ({ id: uid(), kind: 'goal', x, y, angle: 0, w, h, fixed: true, material: 'normal', color: '#6bcb77' });
+export const windZone = (x, y, w, h, dir = 'right') => ({ id: uid(), kind: 'wind', x, y, angle: 0, w, h, fixed: true, material: 'normal', color: '#b0bec5', dir });
 export const star = (x, y) => ({ id: uid(), kind: 'star', x, y, angle: 0, fixed: true, material: 'normal', color: '#ffc300' });
 
 // A button: pressed when something touches it. Its wires tell motors/rockets what to do:
@@ -106,6 +113,22 @@ export const TEMPLATES = {
       const kinds = ['light', 'ice', 'bouncy', 'normal', 'heavy'];
       kinds.forEach((m, i) => s.bodies.push(box(-5 + i * 2.5, 6, 1.2, 1.2, m)));
       s.bodies.push(circle(-3.7, 9, 0.6, 'light'), circle(3.7, 9, 0.6, 'heavy'));
+      return s;
+    },
+  },
+
+  lab: {
+    label: 'Lab', icon: '🧪',
+    make() {
+      const s = emptyScene();
+      // glass on a high shelf, a magnet pulling metal, a sticky ball, rubber vs normal, and a windy corner
+      const shelf = box(-9, 6, 3, 0.3, 'normal', '#8d6e63'); shelf.fixed = true;
+      s.bodies.push(shelf, box(-7.3, 7.0, 1.2, 1.2, 'glass', '#81d4fa', 0.15)); // leans off the edge and falls
+      const mag = box(-2, 2.4, 1.4, 0.8, 'magnet', '#e53935'); mag.fixed = true;
+      s.bodies.push(mag, circle(-3.6, 1, 0.45, 'metal', '#9e9e9e'), circle(-0.4, 0.6, 0.35, 'metal', '#9e9e9e'));
+      s.bodies.push(circle(2.5, 6, 0.5, 'sticky', '#ffb300'), box(2.5, 0.6, 2.5, 1.2, 'normal', '#4d96ff'));
+      s.bodies.push(circle(6, 7, 0.5, 'rubber', '#455a64'), circle(7.5, 7, 0.5, 'normal'));
+      s.bodies.push(windZone(11, 4, 4, 8, 'up'), circle(11, 0.6, 0.5, 'light'), box(12.3, 0.5, 1, 1, 'heavy'));
       return s;
     },
   },

@@ -41,9 +41,12 @@ export function render(ctx, canvas, cam, physics, state) {
   const px = 1 / s; // one screen pixel in metres
 
   if (state.mode === 'edit') drawGrid(ctx, cam, w, h, px);
+  // a selected part is highlighted as a whole
+  state.selGroup = state.mode === 'edit' && state.selectedId ? physics.bodies.get(state.selectedId)?.getUserData()?.group : null;
   if (state.trailsOn && state.trails.size) drawTrails(ctx, state.trails, px, state.time);
 
   for (const body of physics.order) if (body.getUserData()?.kind === 'goal') drawGoal(ctx, body.getUserData(), px, state);
+  for (const body of physics.order) if (body.getUserData()?.kind === 'wind') drawWind(ctx, body.getUserData(), px, state);
   for (const body of physics.order) drawBody(ctx, body, px, state);
   for (const body of physics.order) {
     const sb = body.getUserData();
@@ -74,11 +77,12 @@ export function render(ctx, canvas, cam, physics, state) {
 // Where the resize dot sits for a selected ball or box (null for other shapes).
 export function handlePoint(body) {
   const sb = body.getUserData();
+  if (sb?.group) return null; // parts are resized as a whole only by taking them apart first
   if (sb?.kind === 'circle') {
     const p = body.getPosition();
     return { x: p.x + sb.r * Math.SQRT1_2, y: p.y - sb.r * Math.SQRT1_2 };
   }
-  if (sb?.kind === 'box' || sb?.kind === 'water' || sb?.kind === 'goal') return body.getWorldPoint({ x: sb.w / 2, y: -sb.h / 2 });
+  if (['box', 'water', 'goal', 'wind'].includes(sb?.kind)) return body.getWorldPoint({ x: sb.w / 2, y: -sb.h / 2 });
   return null;
 }
 
@@ -138,9 +142,9 @@ function drawGrid(ctx, cam, w, h, px) {
 
 function drawBody(ctx, body, px, state) {
   const sb = body.getUserData();
-  if (!sb || sb.kind === 'water' || sb.kind === 'goal' || sb.kind === 'star' || sb.kind === 'button') return;
+  if (!sb || sb.kind === 'water' || sb.kind === 'goal' || sb.kind === 'star' || sb.kind === 'button' || sb.kind === 'wind') return;
   const pos = body.getPosition();
-  const selected = (state.selectedId === sb.id || state.glueFirst?.id === sb.id) && state.mode === 'edit';
+  const selected = (state.selectedId === sb.id || state.glueFirst?.id === sb.id || (state.selGroup && sb.group === state.selGroup)) && state.mode === 'edit';
 
   if (sb.kind === 'ground') {
     ctx.fillStyle = '#a1785a';
@@ -163,10 +167,14 @@ function drawBody(ctx, body, px, state) {
     ctx.strokeStyle = selected ? '#1a1a2e' : darker(sb.color);
     ctx.lineWidth = (selected ? 4 : 2.5) * px;
     if (selected) ctx.setLineDash([8 * px, 6 * px]);
+    if (sb.material === 'glass') ctx.globalAlpha = 0.6;
     ctx.beginPath();
     sb.points.forEach((q, i) => (i ? ctx.lineTo(q.x, q.y) : ctx.moveTo(q.x, q.y)));
     ctx.closePath(); ctx.fill(); ctx.stroke();
+    ctx.globalAlpha = 1;
     ctx.setLineDash([]);
+    const xs = sb.points.map((q) => q.x), ys = sb.points.map((q) => q.y);
+    materialDetail(ctx, sb.material, { x: Math.min(...xs), y: Math.min(...ys), w: Math.max(...xs) - Math.min(...xs), h: Math.max(...ys) - Math.min(...ys) }, px);
     if (sb.fixed) drawPin(ctx, 0, 0, px);
     ctx.restore();
     return;
@@ -180,9 +188,11 @@ function drawBody(ctx, body, px, state) {
     ctx.lineWidth = (selected ? 4 : 2.5) * px;
     if (selected) ctx.setLineDash([8 * px, 6 * px]);
 
+    if (sb.material === 'glass') ctx.globalAlpha = 0.6;
     if (type === 'circle') {
       const r = shape.m_radius, c = shape.m_p;
       ctx.beginPath(); ctx.arc(c.x, c.y, r, 0, Math.PI * 2); ctx.fill(); ctx.stroke();
+      materialDetail(ctx, sb.material, { x: c.x - r, y: c.y - r, w: 2 * r, h: 2 * r }, px);
       ctx.setLineDash([]);
       // spoke so you can see it spin
       ctx.beginPath(); ctx.moveTo(c.x, c.y); ctx.lineTo(c.x + r * 0.85, c.y); ctx.stroke();
@@ -191,6 +201,11 @@ function drawBody(ctx, body, px, state) {
       ctx.beginPath(); ctx.moveTo(v[0].x, v[0].y);
       for (let i = 1; i < shape.m_count; i++) ctx.lineTo(v[i].x, v[i].y);
       ctx.closePath(); ctx.fill(); ctx.stroke();
+      if (sb.kind !== 'shard') {
+        const xs = v.slice(0, shape.m_count).map((q) => q.x), ys = v.slice(0, shape.m_count).map((q) => q.y);
+        const x0 = Math.min(...xs), y0 = Math.min(...ys);
+        materialDetail(ctx, sb.material, { x: x0, y: y0, w: Math.max(...xs) - x0, h: Math.max(...ys) - y0 }, px);
+      }
     } else if (type === 'chain') {
       const v = shape.m_vertices;
       ctx.beginPath(); ctx.moveTo(v[0].x, v[0].y);
@@ -200,6 +215,7 @@ function drawBody(ctx, body, px, state) {
       ctx.stroke();
     }
     ctx.setLineDash([]);
+    ctx.globalAlpha = 1;
   }
 
   if (sb.fixed && sb.kind !== 'line') drawPin(ctx, 0, 0, px);
@@ -358,7 +374,7 @@ function drawWire(ctx, physics, w, px, state) {
 // Forces view: arrows from the middle of every moving thing. Lengths are compared with the thing's
 // own weight (the red gravity arrow is always the same length), so kids can see "water pushes up as
 // hard as gravity pulls down" or "the rocket is stronger than gravity".
-export const FORCE_COLORS = { gravity: '#e53935', water: '#1e88e5', rocket: '#fb8c00', speed: '#43a047' };
+export const FORCE_COLORS = { gravity: '#e53935', water: '#1e88e5', rocket: '#fb8c00', wind: '#78909c', magnet: '#8e24aa', speed: '#43a047' };
 function drawForces(ctx, physics, px) {
   const g = -physics.world.getGravity().y;
   const UNIT = 1.2; // metres of arrow for a force equal to the object's weight
@@ -369,7 +385,7 @@ function drawForces(ctx, physics, px) {
     const arrows = [];
     if (g > 0) arrows.push(['gravity', { x: 0, y: -UNIT }]);
     const log = physics.forceLog.get(b);
-    for (const k of ['water', 'rocket']) {
+    for (const k of ['water', 'rocket', 'wind', 'magnet']) {
       const f = log?.[k];
       if (f) arrows.push([k, { x: (f.x / weight) * UNIT, y: (f.y / weight) * UNIT }]);
     }
@@ -392,6 +408,63 @@ function arrow(ctx, from, d, color, px) {
   ctx.lineTo(to.x - ux * head - uy * head * 0.55, to.y - uy * head + ux * head * 0.55);
   ctx.lineTo(to.x - ux * head + uy * head * 0.55, to.y - uy * head - ux * head * 0.55);
   ctx.closePath(); ctx.fill();
+  ctx.restore();
+}
+
+// Little extras that show what something is made of (inside the shape, in its own coordinates).
+function materialDetail(ctx, material, r, px) {
+  if (!['glass', 'metal', 'magnet', 'sticky', 'rubber'].includes(material)) return;
+  ctx.save();
+  ctx.lineCap = 'round';
+  const cx = r.x + r.w / 2, cy = r.y + r.h / 2, s = Math.min(r.w, r.h);
+  if (material === 'glass') {          // shine
+    ctx.strokeStyle = 'rgba(255,255,255,0.9)'; ctx.lineWidth = 3 * px;
+    ctx.beginPath(); ctx.moveTo(cx - s * 0.25, cy + s * 0.05); ctx.lineTo(cx - s * 0.05, cy + s * 0.28); ctx.stroke();
+    ctx.beginPath(); ctx.moveTo(cx - s * 0.08, cy - s * 0.02); ctx.lineTo(cx + s * 0.05, cy + s * 0.12); ctx.stroke();
+  } else if (material === 'metal') {   // bolts in the corners
+    ctx.fillStyle = 'rgba(55,71,79,0.7)';
+    for (const [fx, fy] of [[0.25, 0.25], [0.75, 0.25], [0.25, 0.75], [0.75, 0.75]]) {
+      ctx.beginPath(); ctx.arc(r.x + r.w * fx, r.y + r.h * fy, Math.max(2.5 * px, s * 0.06), 0, Math.PI * 2); ctx.fill();
+    }
+  } else if (material === 'magnet') {  // north/south halves
+    ctx.fillStyle = 'rgba(30,136,229,0.85)';
+    ctx.beginPath(); ctx.rect(r.x + r.w * 0.5, r.y + r.h * 0.2, r.w * 0.3, r.h * 0.6); ctx.fill();
+    ctx.fillStyle = 'rgba(255,255,255,0.9)';
+    ctx.beginPath(); ctx.rect(r.x + r.w * 0.2, r.y + r.h * 0.2, r.w * 0.3, r.h * 0.6); ctx.fill();
+  } else if (material === 'sticky') {  // drips
+    ctx.fillStyle = 'rgba(255,143,0,0.9)';
+    for (const fx of [0.3, 0.55, 0.75]) {
+      ctx.beginPath(); ctx.ellipse(r.x + r.w * fx, r.y + s * 0.08, s * 0.06, s * (0.1 + fx * 0.1), 0, 0, Math.PI * 2); ctx.fill();
+    }
+  } else if (material === 'rubber') {  // tread lines
+    ctx.strokeStyle = 'rgba(255,255,255,0.25)'; ctx.lineWidth = 3 * px;
+    for (const f of [0.3, 0.5, 0.7]) { ctx.beginPath(); ctx.moveTo(r.x + r.w * f, r.y + r.h * 0.2); ctx.lineTo(r.x + r.w * f, r.y + r.h * 0.8); ctx.stroke(); }
+  }
+  ctx.restore();
+}
+
+// Wind zone: pale area with streaks drifting in the wind direction.
+function drawWind(ctx, sb, px, state) {
+  const x0 = sb.x - sb.w / 2, y0 = sb.y - sb.h / 2;
+  const d = { right: [1, 0], left: [-1, 0], up: [0, 1], down: [0, -1] }[sb.dir] || [1, 0];
+  ctx.save();
+  ctx.fillStyle = 'rgba(176,190,197,0.18)';
+  ctx.fillRect(x0, y0, sb.w, sb.h);
+  ctx.strokeStyle = state.selectedId === sb.id && state.mode === 'edit' ? '#1a1a2e' : 'rgba(120,144,156,0.7)';
+  ctx.lineWidth = 2 * px; ctx.setLineDash([6 * px, 6 * px]);
+  ctx.strokeRect(x0, y0, sb.w, sb.h); ctx.setLineDash([]);
+  ctx.beginPath(); ctx.rect(x0, y0, sb.w, sb.h); ctx.clip();
+  ctx.strokeStyle = 'rgba(255,255,255,0.9)'; ctx.lineWidth = 3 * px; ctx.lineCap = 'round';
+  const along = d[0] ? sb.w : sb.h, across = d[0] ? sb.h : sb.w;
+  const lanes = Math.max(2, Math.round(across / 0.8)), t = state.time * 3;
+  for (let i = 0; i < lanes; i++) {
+    for (let k = 0; k < Math.ceil(along / 2.5) + 1; k++) {
+      const pos = ((k * 2.5 + t + i * 0.9) % (along + 2.5)) - 1.25;
+      const off = (i + 0.5) * (across / lanes);
+      const [ax, ay] = d[0] ? [d[0] > 0 ? x0 + pos : x0 + sb.w - pos, y0 + off] : [x0 + off, d[1] > 0 ? y0 + pos : y0 + sb.h - pos];
+      ctx.beginPath(); ctx.moveTo(ax, ay); ctx.lineTo(ax + d[0] * 0.8, ay + d[1] * 0.8); ctx.stroke();
+    }
+  }
   ctx.restore();
 }
 
@@ -452,6 +525,10 @@ function drawJoint(ctx, j, px, state, physics) {
     }
     case 'spring':
       zigzag(ctx, a, b, px); dot(ctx, a, px); dot(ctx, b, px); break;
+    case 'sticky':
+      ctx.fillStyle = 'rgba(255, 179, 0, 0.85)';
+      ctx.beginPath(); ctx.arc(a.x, a.y, 6 * px, 0, Math.PI * 2); ctx.fill();
+      break;
     case 'rope':
       ctx.strokeStyle = '#6d4c41'; ctx.lineWidth = 3 * px;
       ctx.beginPath(); ctx.moveTo(a.x, a.y); ctx.lineTo(b.x, b.y); ctx.stroke();
@@ -512,6 +589,18 @@ function drawPreview(ctx, pv, px) {
     ctx.beginPath(); ctx.moveTo(pv.points[0].x, pv.points[0].y);
     for (const p of pv.points) ctx.lineTo(p.x, p.y);
     ctx.closePath(); ctx.fill(); ctx.stroke();
+  } else if (pv.kind === 'part') {
+    ctx.setLineDash([]);
+    for (const b of pv.bodies) {
+      ctx.save();
+      ctx.translate(b.x, b.y); ctx.rotate(b.angle || 0);
+      ctx.fillStyle = b.color; ctx.beginPath();
+      if (b.kind === 'circle') ctx.arc(0, 0, b.r, 0, Math.PI * 2);
+      else if (b.points) b.points.forEach((q, i) => (i ? ctx.lineTo(q.x, q.y) : ctx.moveTo(q.x, q.y)));
+      else ctx.rect(-b.w / 2, -b.h / 2, b.w, b.h);
+      ctx.closePath(); ctx.fill(); ctx.stroke();
+      ctx.restore();
+    }
   } else if (pv.kind === 'link') {
     ctx.beginPath(); ctx.moveTo(pv.a.x, pv.a.y); ctx.lineTo(pv.b.x, pv.b.y); ctx.stroke();
   }

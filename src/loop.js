@@ -21,7 +21,10 @@ physics.onImpact = (dv, A, B) => {
   const sb = body.getUserData(), other = (body === A ? B : A).getUserData();
   if (!sb) return;
   const size = sb.kind === 'circle' ? sb.r : sb.kind === 'box' ? Math.max(sb.w, sb.h) / 2 : 0.5;
-  sound.bump(dv / 12, size, sb.material === 'bouncy' || other?.material === 'bouncy');
+  const mats = [sb.material, other?.material];
+  const kind = mats.includes('glass') ? 'glass' : mats.includes('metal') || mats.includes('magnet') ? 'metal'
+    : mats.includes('sticky') ? 'sticky' : mats.includes('rubber') ? 'rubber' : mats.includes('bouncy') ? 'boing' : 'knock';
+  sound.hit(dv / 12, size, kind);
 };
 
 export const TRAIL_SECONDS = 2.5;

@@ -3,8 +3,10 @@ import * as sound from './sound.js';
 import { strokeToShape } from './geometry.js';
 import { SENSOR_KINDS } from './physics.js';
 import { handlePoint } from './render.js';
-import { box, button, circle, goal, joint, line, nextColor, poly, rocket, star, water, wire } from './scene.js';
-import { cam, canvas, commit, findBody, findRocket, findWire, flash, physics, pruneWires, rebuild, removeBody, roomFor, save, state, updateUI } from './app.js';
+import { MATERIALS, box, button, circle, goal, joint, line, nextColor, poly, rocket, star, water, windZone, wire } from './scene.js';
+import { LIMITS, LIMIT_MSG, cam, canvas, commit, findBody, findRocket, findWire, flash, groupOf, physics, pruneWires, rebuild, removeBody, roomFor, save, state, transformPieces, updateUI } from './app.js';
+import { buildPart } from './parts.js';
+import { showParts } from './ui.js';
 
 // ---------------------------------------------------------------- pointer input
 export let gesture = null;
@@ -109,9 +111,11 @@ export function onDown(e) {
         }
       }
       // small things first (rockets, pins), then shapes, and wires only where there is no shape
-      const rk = physics.rocketAt(p, jointTolerance());
-      const j = rk ? null : physics.jointAt(p, jointTolerance());
-      const wr = rk || j || pickable(hits).length ? null : physics.wireAt(p, tolerance());
+      // when the finger is on a shape, a pin/rocket only wins if it's right under the finger
+      const onShape = pickable(hits).length > 0, near = onShape ? tolerance() * 0.8 : jointTolerance();
+      const rk = physics.rocketAt(p, near);
+      const j = rk ? null : physics.jointAt(p, near);
+      const wr = rk || j || onShape ? null : physics.wireAt(p, tolerance());
       if (rk || j || wr) {
         state.selectedJointId = rk ? rk.id : j ? j.getUserData().id : wr.id;
         state.selectedId = null;
@@ -124,7 +128,10 @@ export function onDown(e) {
         const sb = hit.getUserData();
         state.selectedId = sb.id;
         const pos = hit.getPosition();
-        gesture = { type: 'move', body: hit, sb, off: { x: pos.x - p.x, y: pos.y - p.y }, moved: false };
+        gesture = { type: 'move', body: hit, sb, off: { x: pos.x - p.x, y: pos.y - p.y }, moved: false, start: { x: pos.x, y: pos.y } };
+        // a part moves as one piece
+        gesture.members = groupOf(sb.id).map((id) => physics.bodies.get(id)).filter(Boolean)
+          .map((b) => ({ body: b, off: { x: b.getPosition().x - p.x, y: b.getPosition().y - p.y } }));
       } else {
         state.selectedId = null;
         startPan(screen);
@@ -134,7 +141,7 @@ export function onDown(e) {
     }
     case 'circle':
     case 'box':
-      gesture = { type: state.tool, start: p, color: nextColor() };
+      gesture = { type: state.tool, start: p, color: shapeColor() };
       state.preview = previewShape(gesture, p);
       break;
     case 'pen':
@@ -142,7 +149,7 @@ export function onDown(e) {
       state.preview = { kind: 'line', points: gesture.points, color: '#8d6e63' };
       break;
     case 'draw':
-      gesture = { type: 'draw', points: [p], color: nextColor() };
+      gesture = { type: 'draw', points: [p], color: shapeColor() };
       state.preview = { kind: 'stroke', points: gesture.points, color: gesture.color };
       break;
     case 'rocket': {
@@ -153,6 +160,7 @@ export function onDown(e) {
       break;
     }
     case 'water':
+    case 'wind':
     case 'goal':
       gesture = { type: 'area', kind: state.tool, start: p };
       state.preview = previewArea(gesture, p);
@@ -165,6 +173,11 @@ export function onDown(e) {
       break;
     case 'wire':
       placeWire(p, hits);
+      break;
+    case 'parts':
+      if (!state.partId) { showParts(); break; }
+      gesture = { type: 'part', p };
+      state.preview = { kind: 'part', bodies: buildPart(state.partId, p.x, p.y).bodies };
       break;
     case 'star':
       if (!roomFor('bodies')) break;
@@ -205,7 +218,11 @@ export function onMove(e) {
     case 'grab': physics.drag(p); break;
     case 'move':
       gesture.moved = true;
-      gesture.body.setTransform({ x: p.x + gesture.off.x, y: p.y + gesture.off.y }, gesture.body.getAngle());
+      for (const m of gesture.members) m.body.setTransform({ x: p.x + m.off.x, y: p.y + m.off.y }, m.body.getAngle());
+      break;
+    case 'part':
+      gesture.p = p;
+      state.preview = { kind: 'part', bodies: buildPart(state.partId, p.x, p.y).bodies };
       break;
     case 'circle':
     case 'box':
@@ -242,6 +259,8 @@ export function onMove(e) {
 }
 
 export const clamp = (v, lo, hi) => Math.min(hi, Math.max(lo, v));
+// glass, metal, magnet… have their own look; everything else gets the next bright colour
+export const shapeColor = () => MATERIALS[state.material]?.color || nextColor();
 
 export function endGesture(e) {
   if (!gesture) return;
@@ -254,10 +273,22 @@ export function endGesture(e) {
     case 'grab': physics.release(); break;
     case 'move':
       if (g.moved) {
-        const pos = g.body.getPosition();
-        commit(() => { const b = findBody(g.sb.id); b.x = pos.x; b.y = pos.y; });
+        const pos = g.body.getPosition(), dx = pos.x - g.start.x, dy = pos.y - g.start.y;
+        commit((s) => transformPieces(s, g.members.map((m) => m.body.getUserData().id), (q) => ({ x: q.x + dx, y: q.y + dy })));
       }
       break;
+    case 'part': {
+      const part = buildPart(state.partId, p.x, p.y);
+      const n = state.scene.bodies.length - 1 + part.bodies.length;
+      if (n > LIMITS.bodies) { flash(LIMIT_MSG.bodies); break; }
+      commit((s) => {
+        s.bodies.push(...part.bodies); s.joints.push(...part.joints);
+        s.thrusters.push(...part.thrusters); (s.wires ||= []).push(...part.wires);
+      });
+      sound.pop();
+      flash('🧩 Ta-da! Press ▶ Play – or tap it with ✋ to move it');
+      break;
+    }
     case 'circle': {
       if (!roomFor('bodies')) break;
       const pv = previewShape(g, p);
@@ -303,7 +334,7 @@ export function endGesture(e) {
     case 'area': {
       if (!roomFor('bodies')) break;
       const pv = previewArea(g, p);
-      commit((s) => s.bodies.push((g.kind === 'water' ? water : goal)(pv.x, pv.y, pv.w, pv.h)));
+      commit((s) => s.bodies.push(({ water, goal, wind: windZone })[g.kind](pv.x, pv.y, pv.w, pv.h)));
       sound.pop();
       break;
     }
@@ -327,10 +358,10 @@ canvas.addEventListener('wheel', (e) => {
 
 export function previewArea(g, p) {
   const dx = p.x - g.start.x, dy = p.y - g.start.y;
-  const color = g.kind === 'water' ? 'rgba(77,150,255,0.5)' : 'rgba(107,203,119,0.5)';
+  const color = { water: 'rgba(77,150,255,0.5)', goal: 'rgba(107,203,119,0.5)', wind: 'rgba(176,190,197,0.5)' }[g.kind];
   let w = Math.min(40, Math.abs(dx)), h = Math.min(20, Math.abs(dy));
   if (w < 0.4 || h < 0.4) {
-    [w, h] = g.kind === 'water' ? [6, 3] : [3, 2.5];
+    [w, h] = { water: [6, 3], goal: [3, 2.5], wind: [6, 3] }[g.kind];
     return { kind: 'area', x: g.start.x, y: g.start.y, w, h, color };
   }
   return { kind: 'area', x: g.start.x + dx / 2, y: g.start.y + dy / 2, w, h, color };
@@ -480,9 +511,10 @@ export function placeWire(p, hits) {
 
 export function eraseAt(p, g) {
   if (g.what !== 'bodies') {
-    const rk = physics.rocketAt(p, jointTolerance());
+    const onShape = pickable(physics.bodiesAt(p, tolerance())).length > 0, near = onShape ? tolerance() * 0.8 : jointTolerance();
+    const rk = physics.rocketAt(p, near);
     if (rk) { g.what = 'joints'; removeRocket(rk.id); return; }
-    const j = physics.jointAt(p, jointTolerance());
+    const j = physics.jointAt(p, near);
     if (j) { g.what = 'joints'; removeJoint(j.getUserData().id); return; }
     const wr = pickable(physics.bodiesAt(p, tolerance())).length ? null : physics.wireAt(p, tolerance());
     if (wr) { g.what = 'joints'; removeWire(wr.id); return; }
@@ -492,8 +524,8 @@ export function eraseAt(p, g) {
   if (hit) {
     g.what = 'bodies';
     sound.erase();
-    const id = hit.getUserData().id;
-    if (state.selectedId === id) state.selectedId = null;
-    commit((s) => removeBody(s, id));
+    const ids = groupOf(hit.getUserData().id);   // erasing a part erases all of it
+    if (ids.includes(state.selectedId)) state.selectedId = null;
+    commit((s) => ids.forEach((id) => removeBody(s, id)));
   }
 }

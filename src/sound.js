@@ -150,3 +150,34 @@ export function roar(level) {
 }
 
 export function press() { if (ready()) { tone('square', 523, 523, 0.06, 0.12); tone('square', 784, 784, 0.1, 0.12, 0.06); } }
+
+// Impact sound for what the things are made of. kind: knock | boing | rubber | metal | glass | sticky
+export function hit(strength, size = 0.5, kind = 'knock') {
+  if (!ready() || !budget()) return;
+  const v = Math.min(1, strength);
+  const base = 170 / Math.sqrt(Math.max(0.15, size));
+  switch (kind) {
+    case 'boing': tone('sine', base * 1.5, base * 3.5, 0.22, 0.35 * v); break;
+    case 'rubber': tone('sine', base * 0.8, base * 1.6, 0.25, 0.4 * v); break;
+    case 'metal':
+      tone('triangle', base * 3, base * 2.9, 0.6, 0.25 * v);
+      tone('sine', base * 4.2, base * 4.1, 0.45, 0.15 * v);
+      noiseBurst('highpass', 3000, 0.05, 0.2 * v);
+      break;
+    case 'glass':
+      tone('sine', 2200 + Math.random() * 800, 2100, 0.15, 0.2 * v);
+      noiseBurst('highpass', 5000, 0.04, 0.15 * v);
+      break;
+    case 'sticky':
+      noiseBurst('lowpass', 350, 0.2, 0.4 * v);
+      tone('sine', 200, 110, 0.15, 0.2 * v);
+      break;
+    default: bump(strength, size, false);
+  }
+}
+
+export function shatter() {
+  if (!ready()) return;
+  noiseBurst('highpass', 2500, 0.45, 0.5);
+  for (let i = 0; i < 5; i++) tone('sine', 1800 + Math.random() * 2400, 1500, 0.12, 0.12, i * 0.04 + Math.random() * 0.03);
+}

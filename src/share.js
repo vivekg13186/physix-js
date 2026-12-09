@@ -49,7 +49,8 @@ export const worldFromHash = (hash = location.hash) => {
 
 // ---------- safety ----------
 // A shared link can contain anything, so rebuild the scene from known fields only.
-const BODY_KINDS = new Set(['ground', 'circle', 'box', 'poly', 'line', 'water', 'goal', 'star', 'button']);
+const BODY_KINDS = new Set(['ground', 'circle', 'box', 'poly', 'line', 'water', 'goal', 'star', 'button', 'wind']);
+const WIND = new Set(['left', 'right', 'up', 'down']);
 const ACTIONS = new Set(['start', 'stop', 'flip']);
 const JOINT_KINDS = new Set(['hinge', 'motor', 'glue', 'spring', 'rope']);
 const num = (v, lo, hi, def = 0) => (Number.isFinite(v) ? Math.min(hi, Math.max(lo, v)) : def);
@@ -71,7 +72,8 @@ export function sanitizeScene(raw) {
     };
     if (!sb.id || ids.has(sb.id)) continue;
     if (b.kind === 'circle') sb.r = num(b.r, 0.05, 20, 0.5);
-    if (b.kind === 'box' || b.kind === 'water' || b.kind === 'goal') { sb.w = num(b.w, 0.05, 80, 1); sb.h = num(b.h, 0.05, 80, 1); }
+    if (['box', 'water', 'goal', 'wind'].includes(b.kind)) { sb.w = num(b.w, 0.05, 80, 1); sb.h = num(b.h, 0.05, 80, 1); }
+    if (b.kind === 'wind') sb.dir = WIND.has(b.dir) ? b.dir : 'right';
     if (b.kind === 'poly' || b.kind === 'line' || b.kind === 'ground') {
       if (!Array.isArray(b.points) || b.points.length < 2) continue;
       sb.points = b.points.slice(0, 200).map(pt);
@@ -79,6 +81,8 @@ export function sanitizeScene(raw) {
     }
     if (b.kind === 'button') { sb.w = 1.2; sb.h = 0.4; sb.action = ACTIONS.has(b.action) ? b.action : 'start'; }
     if (b.hero) sb.hero = true;
+    if (b.group) sb.group = id(b.group);
+    if (b.noCollide) sb.noCollide = id(b.noCollide);
     if (b.locked) sb.locked = true;
     ids.add(sb.id);
     bodies.push(sb);

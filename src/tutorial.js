@@ -51,6 +51,7 @@ function show(i) {
   $('coach-levels').hidden = !s.final;
   if (s.target) document.querySelector(s.target)?.classList.add('coach-target');
   $('coach').hidden = false;
+  document.body.classList.add('coaching');
 }
 
 export function endTutorial() {
@@ -58,6 +59,7 @@ export function endTutorial() {
   step = -1;
   document.querySelectorAll('.coach-target').forEach((el) => el.classList.remove('coach-target'));
   $('coach').hidden = true;
+  document.body.classList.remove('coaching');
   try { localStorage.setItem(DONE_KEY, '1'); } catch { /* ignore */ }
 }
 
