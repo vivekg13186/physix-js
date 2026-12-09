@@ -55,6 +55,14 @@ The 🧪 **Lab** example shows them all, plus an upward wind.
 **Several things at once (⬚ Select):** turn them, 📋 copy them (pins, glue, ropes, rockets and wires come along), 🗑 delete them,
 or tap a Stuff button to change what they're all made of. **🔗 Make one machine** joins them so ✋ Move drags them together.
 
+**Lining things up:**
+- **📐 Snap** (top bar): new balls, boxes, areas, stars, buttons and parts, and anything you move, land on a ½ m grid
+  (finer grid lines show where). Hold **Alt** to place freely for a moment. The setting is remembered.
+- **📏 Line up** (with things picked by ⬚ Select): ⇤ Left, ⇹ Centre, ⇥ Right, ⤒ Top, ⇕ Middle, ⤓ Bottom, and
+  ↔ / ↕ **Spread** to make the gaps between three or more things equal. A machine counts as one thing, and its
+  pins and ropes come along.
+- **Arrow keys** nudge the picked (or selected) things: 0.1 m, **Shift** = 1 m, with 📐 Snap on = one grid step.
+
 **⭐ Save as a part:** pick your machine with ⬚ Select, press ⭐ Save as part, give it a name and an icon. It appears under
 **⭐ My parts** at the top of 🧩 Parts (with a picture), ready to drop into any world. ✕ on its card deletes it. Up to 30 of
 your own parts are kept in this browser.
@@ -78,7 +86,7 @@ Drag the blue dot on a selected ball or box to resize it. ✨ Trails shows where
 things go *thump* when they hit, bouncy stuff goes *boing*, and motors hum. Free-rolling balls get googly eyes.
 On a tablet, use two fingers to zoom and move around.
 
-**Keys:** `Space` play/pause · `Esc` stop · `1`–`0` tools · `Ctrl+Z` / `Ctrl+Shift+Z` undo/redo · `Delete` removes the selected shape · mouse wheel zooms · right-drag pans.
+**Keys:** arrow keys nudge (Shift = more) · hold `Alt` to place without snapping · `Space` play/pause · `Esc` stop · `1`–`0` tools · `Ctrl+Z` / `Ctrl+Shift+Z` undo/redo · `Delete` removes the selected shape · mouse wheel zooms · right-drag pans.
 
 Your world autosaves in the browser. 📂 Examples loads a starter world.
 
@@ -114,7 +122,7 @@ src/gallery.js     "My worlds" storage
 src/sound.js       Synthesized sound effects (Web Audio, no sound files)
 src/vendor/        qrcode-generator (MIT, Kazuhiko Arase)
 public/            App icons, manifest and service worker (offline support)
-tests/regress.py   End-to-end test suite (84 checks)
+tests/regress.py   End-to-end test suite (93 checks)
 ```
 
 The scene JSON is the source of truth. The physics world is rebuilt from it on every edit and on Stop,
@@ -127,7 +135,7 @@ message). Things that fall off the edge of the world are removed while playing a
 
 `tests/regress.py` drives the real app in a browser and checks every feature: all tools, undo/redo, Play/Stop,
 the inspector, water, breaking joints, buttons and wires, all eight challenges (not winnable by doing nothing, winnable
-with the intended trick), blocked tools, the tutorial, graph and forces, every material and wind, all parts and group moves/copies, selecting several things and saving your own parts, gallery, share links, pinch-zoom, smooth camera,
+with the intended trick), blocked tools, the tutorial, graph and forces, every material and wind, all parts and group moves/copies, selecting several things and saving your own parts, snapping, lining up and arrow keys, gallery, share links, pinch-zoom, smooth camera,
 limits, and every button.
 
 ```bash

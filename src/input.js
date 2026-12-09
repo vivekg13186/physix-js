@@ -87,6 +87,7 @@ export function pinchMove() {
 export function onDown(e) {
   const p = worldAt(e);
   const screen = { x: e.clientX, y: e.clientY };
+  const snap = snapping(e), sp = snap ? snapPoint(p) : p; // where new things go when 📐 Snap is on
 
   // right / middle button always pans
   if (e.button === 1 || e.button === 2) { startPan(screen); return; }
@@ -128,7 +129,7 @@ export function onDown(e) {
         const sb = hit.getUserData();
         state.selectedId = sb.id;
         const pos = hit.getPosition();
-        gesture = { type: 'move', body: hit, sb, off: { x: pos.x - p.x, y: pos.y - p.y }, moved: false, start: { x: pos.x, y: pos.y } };
+        gesture = { type: 'move', body: hit, sb, off: { x: pos.x - p.x, y: pos.y - p.y }, moved: false, start: { x: pos.x, y: pos.y }, snap };
         // a part moves as one piece
         gesture.members = groupOf(sb.id).map((id) => physics.bodies.get(id)).filter(Boolean)
           .map((b) => ({ body: b, off: { x: b.getPosition().x - p.x, y: b.getPosition().y - p.y } }));
@@ -141,7 +142,7 @@ export function onDown(e) {
     }
     case 'circle':
     case 'box':
-      gesture = { type: state.tool, start: p, color: shapeColor() };
+      gesture = { type: state.tool, start: sp, color: shapeColor(), snap };
       state.preview = previewShape(gesture, p);
       break;
     case 'pen':
@@ -162,12 +163,12 @@ export function onDown(e) {
     case 'water':
     case 'wind':
     case 'goal':
-      gesture = { type: 'area', kind: state.tool, start: p };
+      gesture = { type: 'area', kind: state.tool, start: sp, snap };
       state.preview = previewArea(gesture, p);
       break;
     case 'button':
       if (!roomFor('bodies')) break;
-      commit((s) => s.bodies.push(button(p.x, p.y)));
+      commit((s) => s.bodies.push(button(sp.x, sp.y)));
       sound.press();
       flash('🔘 Button placed! Now use 🔌 Wire to connect it to a motor or rocket');
       break;
@@ -181,7 +182,7 @@ export function onDown(e) {
       const already = state.multi.has(ids[0]);
       if (!already) ids.forEach((id) => state.multi.add(id));
       const pos = hit.getPosition();
-      gesture = { type: 'move', body: hit, sb: hit.getUserData(), moved: false, start: { x: pos.x, y: pos.y }, toggle: already ? ids : null,
+      gesture = { type: 'move', body: hit, sb: hit.getUserData(), moved: false, start: { x: pos.x, y: pos.y }, toggle: already ? ids : null, snap,
         members: [...state.multi].map((id) => physics.bodies.get(id)).filter(Boolean)
           .map((b) => ({ body: b, off: { x: b.getPosition().x - p.x, y: b.getPosition().y - p.y } })) };
       updateUI();
@@ -189,12 +190,12 @@ export function onDown(e) {
     }
     case 'parts':
       if (!state.partId) { showParts(); break; }
-      gesture = { type: 'part', p };
-      state.preview = { kind: 'part', bodies: buildPart(state.partId, p.x, p.y).bodies };
+      gesture = { type: 'part', p: sp, snap };
+      state.preview = { kind: 'part', bodies: buildPart(state.partId, sp.x, sp.y).bodies };
       break;
     case 'star':
       if (!roomFor('bodies')) break;
-      commit((s) => s.bodies.push(star(p.x, p.y)));
+      commit((s) => s.bodies.push(star(sp.x, sp.y)));
       sound.star();
       break;
     case 'hinge':
@@ -222,7 +223,8 @@ export function startPan(screen) {
 }
 
 export function onMove(e) {
-  const p = worldAt(e);
+  const raw = worldAt(e);
+  const p = gesture.snap && snapping(e) && gesture.type !== 'move' ? snapPoint(raw) : raw;
   switch (gesture.type) {
     case 'pan':
       cam.x = gesture.cam.x - (e.clientX - gesture.screen.x) / cam.scale;
@@ -231,7 +233,16 @@ export function onMove(e) {
     case 'grab': physics.drag(p); break;
     case 'move':
       gesture.moved = true;
-      for (const m of gesture.members) m.body.setTransform({ x: p.x + m.off.x, y: p.y + m.off.y }, m.body.getAngle());
+      {
+        // with 📐 Snap the grabbed thing lands on the grid and everything else keeps its distance
+        const grab = gesture.members.find((m) => m.body === gesture.body) || gesture.members[0];
+        let sx = 0, sy = 0;
+        if (gesture.snap && snapping(e) && grab) {
+          const t = { x: p.x + grab.off.x, y: p.y + grab.off.y }, s2 = snapPoint(t);
+          sx = s2.x - t.x; sy = s2.y - t.y;
+        }
+        for (const m of gesture.members) m.body.setTransform({ x: p.x + m.off.x + sx, y: p.y + m.off.y + sy }, m.body.getAngle());
+      }
       break;
     case 'rect': {
       const x0 = Math.min(p.x, gesture.start.x), y0 = Math.min(p.y, gesture.start.y);
@@ -278,6 +289,10 @@ export function onMove(e) {
 }
 
 export const clamp = (v, lo, hi) => Math.min(hi, Math.max(lo, v));
+// 📐 Snap: things land on a ½ m grid. Holding Alt places freely for a moment.
+export const SNAP = 0.5;
+export const snapping = (e) => state.snap && !e?.altKey;
+export const snapPoint = (p) => ({ x: Math.round(p.x / SNAP) * SNAP, y: Math.round(p.y / SNAP) * SNAP });
 // glass, metal, magnet… have their own look; everything else gets the next bright colour
 export const shapeColor = () => MATERIALS[state.material]?.color || nextColor();
 
@@ -286,7 +301,8 @@ export function endGesture(e) {
   const g = gesture;
   gesture = null;
   state.preview = null;
-  const p = worldAt(e);
+  const raw = worldAt(e);
+  const p = g.snap && snapping(e) && g.type !== 'move' ? snapPoint(raw) : raw;
 
   switch (g.type) {
     case 'grab': physics.release(); break;
@@ -394,6 +410,10 @@ export function previewArea(g, p) {
   const dx = p.x - g.start.x, dy = p.y - g.start.y;
   const color = { water: 'rgba(77,150,255,0.5)', goal: 'rgba(107,203,119,0.5)', wind: 'rgba(176,190,197,0.5)' }[g.kind];
   let w = Math.min(40, Math.abs(dx)), h = Math.min(20, Math.abs(dy));
+  if (g.snap && Math.max(w, h) >= 0.5 && Math.min(w, h) < 0.5) {
+    w = Math.max(w, 0.5); h = Math.max(h, 0.5);
+    return { kind: 'area', x: g.start.x + (Math.sign(dx) || 1) * w / 2, y: g.start.y + (Math.sign(dy) || 1) * h / 2, w, h, color };
+  }
   if (w < 0.4 || h < 0.4) {
     [w, h] = { water: [6, 3], goal: [3, 2.5], wind: [6, 3] }[g.kind];
     return { kind: 'area', x: g.start.x, y: g.start.y, w, h, color };
@@ -405,10 +425,16 @@ export function previewShape(g, p) {
   const dx = p.x - g.start.x, dy = p.y - g.start.y;
   if (g.type === 'circle') {
     let r = Math.min(8, Math.hypot(dx, dy));
+    if (g.snap) r = Math.round(r * 4) / 4;
     if (r < 0.15) r = 0.5;
     return { kind: 'circle', x: g.start.x, y: g.start.y, r, color: g.color };
   }
   let w = Math.min(20, Math.abs(dx)), h = Math.min(20, Math.abs(dy));
+  if (g.snap && Math.max(w, h) >= 0.5) {
+    // with 📐 Snap a thin drag still makes a thin box: never thinner than one grid step
+    const sw = Math.max(w, 0.5), sh = Math.max(h, 0.5);
+    return { kind: 'box', x: g.start.x + (Math.sign(dx) || 1) * sw / 2, y: g.start.y + (Math.sign(dy) || 1) * sh / 2, w: sw, h: sh, color: g.color };
+  }
   if (w < 0.15 || h < 0.15) return { kind: 'box', x: g.start.x, y: g.start.y, w: 1, h: 1, color: g.color };
   return { kind: 'box', x: g.start.x + dx / 2, y: g.start.y + dy / 2, w, h, color: g.color };
 }

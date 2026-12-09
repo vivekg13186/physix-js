@@ -65,6 +65,12 @@ export function buildUI() {
   };
 
   $('btn-levels').onclick = showLevels;
+  $('btn-snap').onclick = () => {
+    state.snap = !state.snap;
+    try { localStorage.setItem('physix.snap', state.snap ? '1' : '0'); } catch { /* ignore */ }
+    flash(state.snap ? '📐 Snap on: things line up on the grid (hold Alt to place freely)' : '📐 Snap off');
+    updateUI();
+  };
   $('parts-close').onclick = () => { $('parts').hidden = true; };
   $('levels-close').onclick = () => { $('levels').hidden = true; };
   $('win-again').onclick = () => { stop(); };
@@ -241,11 +247,15 @@ export function renderControls() {
   }
   if (state.tool === 'select' && state.multi.size && !running) {
     show.clear();
-    ['rotl', 'rotr', 'copy', 'group', 'savepart', 'delete'].forEach((a) => show.add(a));
+    ['rotl', 'rotr', 'copy', 'group', 'align', 'savepart', 'delete'].forEach((a) => show.add(a));
     if ([...state.multi].some((id) => findBody(id)?.group)) show.add('ungroup');
+    if (state.alignOpen) ['al-left', 'al-cx', 'al-right', 'al-top', 'al-cy', 'al-bottom', 'sp-x', 'sp-y'].forEach((a) => show.add(a));
   }
   const insp = $('inspector');
   insp.hidden = !show.size;
+  insp.querySelector('.row-break').hidden = !show.has('al-left');
+  insp.querySelector('[data-act="align"]').classList.toggle('on', show.has('al-left'));
+  $('btn-snap').classList.toggle('on', state.snap);
   insp.querySelectorAll('button').forEach((b) => { b.hidden = !show.has(b.dataset.act); });
   const onState = { fixed: sel?.fixed, follow: sel && state.scene.followId === sel.id, hero: sel?.hero, break: selJ?.breakable,
     graph: sel && state.graphId === sel.id,
@@ -298,6 +308,17 @@ window.addEventListener('keydown', (e) => {
   }
   if ((e.key === 'Delete' || e.key === 'Backspace') && state.selectedId && state.mode === 'edit') {
     const id = state.selectedId; state.selectedId = null; commit((s) => removeBody(s, id)); return;
+  }
+  // arrow keys nudge the picked or selected things (Shift = bigger steps; with 📐 Snap one grid step)
+  const arrow = { ArrowLeft: [-1, 0], ArrowRight: [1, 0], ArrowUp: [0, 1], ArrowDown: [0, -1] }[e.key];
+  if (arrow && state.mode === 'edit') {
+    const ids = state.multi.size ? [...state.multi] : state.selectedId ? groupOf(state.selectedId) : [];
+    if (ids.length) {
+      e.preventDefault();
+      const step = state.snap ? 0.5 : e.shiftKey ? 1 : 0.1;
+      commit((s) => transformPieces(s, ids, (q) => ({ x: q.x + arrow[0] * step, y: q.y + arrow[1] * step })));
+      return;
+    }
   }
   const t = TOOLS.find((x) => x.key === e.key.toLowerCase());
   if (t && !mod) selectTool(t.id);
@@ -419,7 +440,63 @@ function multiAction(act) {
     flash('✂️ Taken apart');
   } else if (act === 'savepart') {
     openSavePart(ids);
+  } else if (act === 'align') {
+    state.alignOpen = !state.alignOpen;
+    updateUI();
+  } else if (act.startsWith('al-') || act.startsWith('sp-')) {
+    lineUp(act, ids);
   }
+}
+
+// ---------------------------------------------------------------- 📏 line up / spread out
+// A machine counts as one thing, so a picked car stays a car.
+function unitsOf(ids) {
+  const byKey = new Map();
+  for (const id of ids) {
+    const b = findBody(id);
+    if (!b) continue;
+    const k = b.group || b.id;
+    if (!byKey.has(k)) byKey.set(k, []);
+    byKey.get(k).push(id);
+  }
+  return [...byKey.values()].map((u) => ({ ids: u, bb: bounds(state.scene.bodies.filter((b) => u.includes(b.id))) }));
+}
+
+function lineUp(act, ids) {
+  const units = unitsOf(ids);
+  if (act.startsWith('al-') && units.length < 2) { flash('📏 Pick two or more things to line them up'); return; }
+  if (act.startsWith('sp-') && units.length < 3) { flash('📏 Pick three or more things to spread them out'); return; }
+  const all = {
+    x0: Math.min(...units.map((u) => u.bb.x0)), x1: Math.max(...units.map((u) => u.bb.x1)),
+    y0: Math.min(...units.map((u) => u.bb.y0)), y1: Math.max(...units.map((u) => u.bb.y1)),
+  };
+  const mid = (a, b) => (a + b) / 2;
+  const moves = new Map(units.map((u) => [u, { x: 0, y: 0 }]));
+  for (const u of units) {
+    const m = moves.get(u), b = u.bb;
+    if (act === 'al-left') m.x = all.x0 - b.x0;
+    if (act === 'al-right') m.x = all.x1 - b.x1;
+    if (act === 'al-cx') m.x = mid(all.x0, all.x1) - mid(b.x0, b.x1);
+    if (act === 'al-top') m.y = all.y1 - b.y1;
+    if (act === 'al-bottom') m.y = all.y0 - b.y0;
+    if (act === 'al-cy') m.y = mid(all.y0, all.y1) - mid(b.y0, b.y1);
+  }
+  if (act === 'sp-x' || act === 'sp-y') {
+    // first and last stay put; the gaps between all the others become equal
+    const X = act === 'sp-x';
+    const lo = X ? 'x0' : 'y0', hi = X ? 'x1' : 'y1';
+    const sorted = [...units].sort((a, b) => mid(a.bb[lo], a.bb[hi]) - mid(b.bb[lo], b.bb[hi]));
+    const size = sorted.reduce((s, u) => s + (u.bb[hi] - u.bb[lo]), 0);
+    const gap = (sorted[sorted.length - 1].bb[hi] - sorted[0].bb[lo] - size) / (sorted.length - 1);
+    let at = sorted[0].bb[lo];
+    for (const u of sorted) {
+      moves.get(u)[X ? 'x' : 'y'] = at - u.bb[lo];
+      at += u.bb[hi] - u.bb[lo] + gap;
+    }
+  }
+  commit((s) => units.forEach((u) => { const m = moves.get(u); transformPieces(s, u.ids, (q) => ({ x: q.x + m.x, y: q.y + m.y })); }));
+  sound.click();
+  flash(act.startsWith('sp-') ? '📏 Spread out evenly' : '📏 Lined up!');
 }
 
 // ---------------------------------------------------------------- ⭐ save as a part

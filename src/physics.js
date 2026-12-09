@@ -87,6 +87,13 @@ export class Physics {
       const A = fA.getBody(), B = fB.getBody();
       if ((mat(A).sticky || mat(B).sticky) && (A.isDynamic() || B.isDynamic())) this.stickQueue.push(c);
     });
+    // things that turn on the same pin/motor pass through each other (see passThrough below)
+    this.passThrough = new Set();
+    this.world.on('pre-solve', (c) => {
+      if (!this.passThrough.size) return;
+      const a = c.getFixtureA().getBody().getUserData()?.id, b = c.getFixtureB().getBody().getUserData()?.id;
+      if (a && b && this.passThrough.has(a < b ? `${a}|${b}` : `${b}|${a}`)) c.setEnabled(false);
+    });
     this.world.on('end-contact', (c) => {
       const fA = c.getFixtureA(), fB = c.getFixtureB();
       if (fA.isSensor() === fB.isSensor()) return;
@@ -151,6 +158,18 @@ export class Physics {
       .flatMap((j) => [j.a, j.b]).filter(Boolean));
     for (const sj of scene.joints) {
       try { this.createJoint(sj); } catch (e) { console.warn('Skipping joint', sj, e); }
+    }
+
+    // A pin or motor lets its two shapes overlap. Shapes glued to either side count as part of that side,
+    // so e.g. a windmill's glued-on second blade can turn past its tower instead of jamming against it.
+    const parent = new Map();
+    const find = (x) => { while (parent.has(x) && parent.get(x) !== x) x = parent.get(x); return x; };
+    for (const j of scene.joints) if (j.kind === 'glue' && j.a && j.b) { parent.set(j.a, j.a); parent.set(j.b, j.b); }
+    for (const j of scene.joints) if (j.kind === 'glue' && j.a && j.b) parent.set(find(j.a), find(j.b));
+    const clusterOf = (id) => { const r = find(id); return [...parent.keys()].filter((k) => find(k) === r).concat(parent.has(id) ? [] : [id]); };
+    for (const j of scene.joints) {
+      if ((j.kind !== 'hinge' && j.kind !== 'motor') || !j.a || !j.b) continue;
+      for (const x of clusterOf(j.a)) for (const y of clusterOf(j.b)) if (x !== y) this.passThrough.add(x < y ? `${x}|${y}` : `${y}|${x}`);
     }
 
     // things wired to a "start" button wait until it is pressed

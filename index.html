@@ -22,6 +22,7 @@
       <button id="btn-gravity" class="toggle on" title="Gravity on/off">🌍<span class="lbl"> Gravity</span></button>
       <button id="btn-trails" class="toggle" title="Show motion trails">✨<span class="lbl"> Trails</span></button>
       <button id="btn-forces" class="toggle" title="Show the pushes and pulls (forces)">🏹<span class="lbl"> Forces</span></button>
+      <button id="btn-snap" class="toggle" title="Snap to grid: things line up on a ½ m grid (hold Alt to place freely)">📐<span class="lbl"> Snap</span></button>
     </div>
     <div class="group">
       <button id="btn-levels" class="challenges" title="Challenges">🏆<span class="lbl"> Challenges</span></button>
@@ -77,27 +78,37 @@
   </aside>
 
   <div id="inspector" hidden>
-    <button data-act="fixed" title="Stick it in place">📌 Stuck</button>
-    <button data-act="follow" title="Camera follows this while playing">🎥 Follow</button>
-    <button data-act="hero" title="The hero has to reach the goal">👑 Hero</button>
-    <button data-act="graph" title="Draw a graph of its speed and height">📈 Graph</button>
-    <button data-act="rotl" title="Turn left">⟲</button>
-    <button data-act="rotr" title="Turn right">⟳</button>
-    <button data-act="color" title="New colour">🎨</button>
-    <button data-act="flip" title="Turn it the other way">🔄 Flip</button>
-    <button data-act="break" title="Snaps if pulled too hard">💥 Breakable</button>
-    <button data-act="do-start" title="When pressed: start its motors and rockets">▶ Starts</button>
-    <button data-act="do-stop" title="When pressed: stop its motors and rockets">⏸ Stops</button>
-    <button data-act="do-flip" title="When pressed: flip their direction">🔄 Flips</button>
-    <button data-act="wind-left" title="Wind blows left">⬅</button>
-    <button data-act="wind-up" title="Wind blows up">⬆</button>
-    <button data-act="wind-down" title="Wind blows down">⬇</button>
-    <button data-act="wind-right" title="Wind blows right">➡</button>
-    <button data-act="copy" title="Make a copy">📋 Copy</button>
-    <button data-act="ungroup" title="Take this machine apart into separate pieces">✂️ Take apart</button>
-    <button data-act="group" title="Join these into one machine that moves together">🔗 Make one machine</button>
-    <button data-act="savepart" title="Keep this machine in 🧩 Parts to use again">⭐ Save as part</button>
-    <button data-act="delete" class="danger" title="Delete">🗑</button>
+    <button data-act="fixed" title="Stick it in place"><b>📌</b><span>Stuck</span></button>
+    <button data-act="follow" title="Camera follows this while playing"><b>🎥</b><span>Follow</span></button>
+    <button data-act="hero" title="The hero has to reach the goal"><b>👑</b><span>Hero</span></button>
+    <button data-act="graph" title="Draw a graph of its speed and height"><b>📈</b><span>Graph</span></button>
+    <button data-act="rotl" title="Turn left"><b>⟲</b><span>Turn</span></button>
+    <button data-act="rotr" title="Turn right"><b>⟳</b><span>Turn</span></button>
+    <button data-act="color" title="New colour"><b>🎨</b><span>Colour</span></button>
+    <button data-act="flip" title="Turn it the other way"><b>🔄</b><span>Flip</span></button>
+    <button data-act="break" title="Snaps if pulled too hard"><b>💥</b><span>Breakable</span></button>
+    <button data-act="do-start" title="When pressed: start its motors and rockets"><b>▶</b><span>Starts</span></button>
+    <button data-act="do-stop" title="When pressed: stop its motors and rockets"><b>⏸</b><span>Stops</span></button>
+    <button data-act="do-flip" title="When pressed: flip their direction"><b>🔄</b><span>Flips</span></button>
+    <button data-act="wind-left" title="Wind blows left"><b>⬅</b><span>Left</span></button>
+    <button data-act="wind-up" title="Wind blows up"><b>⬆</b><span>Up</span></button>
+    <button data-act="wind-down" title="Wind blows down"><b>⬇</b><span>Down</span></button>
+    <button data-act="wind-right" title="Wind blows right"><b>➡</b><span>Right</span></button>
+    <button data-act="copy" title="Make a copy"><b>📋</b><span>Copy</span></button>
+    <button data-act="ungroup" title="Take this machine apart into separate pieces"><b>✂️</b><span>Apart</span></button>
+    <button data-act="group" title="Join these into one machine that moves together"><b>🔗</b><span>Join</span></button>
+    <button data-act="align" title="Line things up or spread them out evenly"><b>📏</b><span>Line up</span></button>
+    <button data-act="savepart" title="Keep this machine in 🧩 Parts to use again"><b>⭐</b><span>Save</span></button>
+    <button data-act="delete" class="danger" title="Delete"><b>🗑</b><span>Delete</span></button>
+    <div class="row-break" hidden></div>
+    <button data-act="al-left" title="Line up the left sides"><b>⇤</b><span>Left</span></button>
+    <button data-act="al-cx" title="Line up the middles (up and down line)"><b>⇹</b><span>Centre</span></button>
+    <button data-act="al-right" title="Line up the right sides"><b>⇥</b><span>Right</span></button>
+    <button data-act="al-top" title="Line up the tops"><b>⤒</b><span>Top</span></button>
+    <button data-act="al-cy" title="Line up the middles (sideways line)"><b>⇕</b><span>Middle</span></button>
+    <button data-act="al-bottom" title="Line up the bottoms – same floor"><b>⤓</b><span>Bottom</span></button>
+    <button data-act="sp-x" title="Spread out evenly from left to right"><b>↔</b><span>Spread</span></button>
+    <button data-act="sp-y" title="Spread out evenly from bottom to top"><b>↕</b><span>Spread</span></button>
   </div>
 
   <div id="levels" class="modal" hidden>

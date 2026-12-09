@@ -67,6 +67,8 @@ export const state = {
   wireFirst: null,       // first thing picked with the Wire tool: { kind: 'button' | 'target', id }
   partId: null,          // which ready-made part the 🧩 tool places
   multi: new Set(),      // ids picked with the ⬚ Select tool
+  snap: (() => { try { return localStorage.getItem('physix.snap') === '1'; } catch { return false; } })(), // 📐 snap to a ½ m grid
+  alignOpen: false,      // the 📏 Line up buttons are showing
   forcesOn: false,       // show force arrows while playing
   graphId: null,         // shape whose speed and height are graphed
   graphData: [],         // [{ t, speed, height }] for the last few seconds

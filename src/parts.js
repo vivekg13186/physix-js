@@ -195,7 +195,10 @@ export function bounds(bodies) {
     if (s.kind === 'circle') pts = [{ x: -s.r, y: -s.r }, { x: s.r, y: s.r }];
     else if (s.points) pts = s.points;
     else pts = [{ x: -(s.w || 1) / 2, y: -(s.h || 1) / 2 }, { x: (s.w || 1) / 2, y: (s.h || 1) / 2 }];
-    for (const p of pts) {
+    if (s.kind !== 'circle' && !s.points) pts = [pts[0], { x: pts[1].x, y: pts[0].y }, pts[1], { x: pts[0].x, y: pts[1].y }];
+    const c = Math.cos(s.angle || 0), sn = Math.sin(s.angle || 0);
+    for (const q of pts) {
+      const p = s.kind === 'circle' ? q : { x: q.x * c - q.y * sn, y: q.x * sn + q.y * c }; // turned shapes take more room
       b.x0 = Math.min(b.x0, s.x + p.x); b.x1 = Math.max(b.x1, s.x + p.x);
       b.y0 = Math.min(b.y0, s.y + p.y); b.y1 = Math.max(b.y1, s.y + p.y);
     }

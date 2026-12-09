@@ -1,4 +1,4 @@
-"""Physix regression suite: drives the real app in Chromium and checks every feature (84 checks).
+"""Physix regression suite: drives the real app in Chromium and checks every feature (95 checks).
 Usage:  npm run dev   (in another terminal)   then:   python3 tests/regress.py http://localhost:5173 [--quick]
 Needs:  pip install playwright && playwright install chromium   (--quick skips the slow "can it be won by doing nothing" waits)"""
 from playwright.sync_api import sync_playwright
@@ -390,6 +390,55 @@ with sync_playwright() as p:
     pg.locator('#mypart-list .part-card .del').first.click(); pg.wait_for_timeout(200)
     check('my part can be deleted', pg.evaluate("JSON.parse(localStorage.getItem('physix.myparts.v1')).length") == 0 and pg.is_hidden('#mypart-section'))
     pg.click('#parts-close')
+
+    # ---- 📐 snap, 📏 line up / spread, arrow keys
+    fresh(pg, 'empty')
+    pg.click('#btn-snap')
+    tool(pg, '3'); pg.mouse.click(503, 597); pg.mouse.click(611, 553); pg.mouse.click(733, 488); pg.mouse.click(905, 590)
+    boxes = lambda: scene(pg, "s.bodies.filter(b=>b.kind==='box').map(b=>[b.x,b.y])")
+    check('snap puts new boxes on the ½ m grid', all((x * 2) % 1 == 0 and (y * 2) % 1 == 0 for x, y in boxes()), boxes())
+    pg.keyboard.down('Alt'); pg.mouse.click(803, 401); pg.keyboard.up('Alt')
+    check('holding Alt places freely', (boxes()[-1][0] * 2) % 1 != 0 or (boxes()[-1][1] * 2) % 1 != 0, boxes()[-1])
+    pg.keyboard.press('Control+z')
+    tool(pg, '1'); drag(pg, [(503, 597), (547, 571)])
+    check('snap moves things onto the grid', all((v * 2) % 1 == 0 for v in boxes()[0]), boxes()[0])
+    tool(pg, 'q'); drag(pg, [(430, 380), (960, 630)], 5); pg.click('[data-act="align"]')
+    pg.click('[data-act="al-bottom"]')
+    check('⤓ Bottom puts everything on the same floor', len({round(y, 3) for _, y in boxes()}) == 1, boxes())
+    pg.click('[data-act="sp-x"]')
+    xs = sorted(x for x, _ in boxes()); gaps = [round(xs[i + 1] - xs[i], 3) for i in range(len(xs) - 1)]
+    check('↔ Spread makes equal gaps', len(set(gaps)) == 1, gaps)
+    y0 = boxes()[0][1]; pg.keyboard.press('ArrowUp')
+    check('arrow key nudges by one grid step with snap on', abs(boxes()[0][1] - y0 - 0.5) < 1e-6)
+    pg.click('#btn-snap'); x0 = boxes()[0][0]; pg.keyboard.press('ArrowRight'); pg.keyboard.press('Shift+ArrowRight')
+    check('arrow keys nudge 0.1 m, Shift 1 m', abs(boxes()[0][0] - x0 - 1.1) < 1e-6)
+    pg.click('#btn-snap'); pg.goto(URL); pg.wait_for_timeout(300)
+    check('snap setting is remembered', 'on' in (pg.get_attribute('#btn-snap', 'class') or ''))
+    # a machine counts as one thing when lining up
+    fresh(pg, 'empty'); tool(pg, 'p'); pg.locator('[data-part="car"]').click(); pg.mouse.click(420, 630)
+    tool(pg, '3'); pg.mouse.click(800, 450)
+    tool(pg, 'q'); drag(pg, [(330, 380), (900, 640)], 5); pg.click('[data-act="align"]'); pg.click('[data-act="al-bottom"]')
+    car = scene(pg, "(()=>{const g=s.bodies.filter(b=>b.group); return g.map(b=>+b.y.toFixed(2))})()")
+    box_bottom = scene(pg, "(()=>{const b=s.bodies.find(b=>b.kind==='box'&&!b.group); return +(b.y-b.h/2).toFixed(2)})()")
+    wheel_bottom = scene(pg, "(()=>{const w=s.bodies.filter(b=>b.group&&b.kind==='circle'); return +(w[0].y-w[0].r).toFixed(2)})()")
+    check('lining up keeps a machine in one piece', car[1] == car[2] and abs(box_bottom - wheel_bottom) < 0.01, [car, box_bottom, wheel_bottom])
+
+    # ---- a windmill built by hand: tower (stuck) + blade + motor, then a second blade glued across
+    fresh(pg, 'empty')
+    W = lambda x, y: pg.evaluate(f"(()=>{{const {{cam}}=window.__physix; const r=document.getElementById('canvas').getBoundingClientRect(); return [r.left + r.width/2 + ({x}-cam.x)*cam.scale, r.top + r.height/2 - ({y}-cam.y)*cam.scale]}})()")
+    dragw = lambda a, b: drag(pg, [tuple(W(*a)), tuple(W(*b))], 5)
+    tool(pg, '3'); dragw((-0.25, 0), (0.25, 6))
+    tool(pg, '1'); pg.mouse.click(*W(0, 3)); pg.click('[data-act="fixed"]'); pg.keyboard.press('Escape'); pg.click('[data-material="light"]')
+    tool(pg, '3'); dragw((-2.5, 5.85), (2.5, 6.15))
+    tool(pg, '7'); pg.mouse.click(*W(0, 6))
+    tool(pg, '3'); dragw((-0.15, 3.5), (0.15, 8.5))
+    tool(pg, '8'); pg.mouse.click(*W(0.05, 6.05))
+    pg.keyboard.press(' '); pg.wait_for_timeout(2500)
+    spins = pg.evaluate("window.__physix.physics.order.filter(b=>b.getUserData().material==='light').map(b=>b.getAngle())"); pg.keyboard.press('Escape')
+    check('hand-built 4-blade windmill turns freely past its tower', len(spins) == 2 and all(abs(a) > 8 for a in spins), [round(a, 1) for a in spins])
+    # snapped thin boxes stay thin
+    fresh(pg, 'empty'); pg.click('#btn-snap'); tool(pg, '3'); dragw((-2.5, 2), (2.5, 2.2))
+    check('with snap a thin drag makes a ½ m thin box', scene(pg, "(()=>{const b=s.bodies.find(b=>b.kind==='box'); return [b.w, b.h]})()") == [5, 0.5])
 
     check('no errors in the console', not errors, errors[:3])
     br.close()

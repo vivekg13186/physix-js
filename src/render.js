@@ -40,7 +40,7 @@ export function render(ctx, canvas, cam, physics, state) {
   ctx.setTransform(dpr * s, 0, 0, -dpr * s, dpr * (w / 2 - cam.x * s), dpr * (h / 2 + cam.y * s));
   const px = 1 / s; // one screen pixel in metres
 
-  if (state.mode === 'edit') drawGrid(ctx, cam, w, h, px);
+  if (state.mode === 'edit') drawGrid(ctx, cam, w, h, px, state.snap);
   // a selected part is highlighted as a whole
   state.selGroup = state.mode === 'edit' && state.selectedId ? physics.bodies.get(state.selectedId)?.getUserData()?.group : null;
   if (state.trailsOn && state.trails.size) drawTrails(ctx, state.trails, px, state.time);
@@ -130,9 +130,16 @@ function drawFace(ctx, body, sb, px, time) {
   ctx.stroke();
 }
 
-function drawGrid(ctx, cam, w, h, px) {
+function drawGrid(ctx, cam, w, h, px, snap) {
   const tl = cam.toWorld(0, 0, w, h), br = cam.toWorld(w, h, w, h);
   ctx.lineWidth = px;
+  if (snap && cam.zoom > 0.45) {           // finer ½ m lines show where things will snap
+    ctx.strokeStyle = 'rgba(70,120,170,0.07)';
+    ctx.beginPath();
+    for (let x = Math.floor(tl.x) + 0.5; x <= br.x; x++) { ctx.moveTo(x, br.y); ctx.lineTo(x, tl.y); }
+    for (let y = Math.floor(br.y) + 0.5; y <= tl.y; y++) { ctx.moveTo(tl.x, y); ctx.lineTo(br.x, y); }
+    ctx.stroke();
+  }
   ctx.strokeStyle = 'rgba(70,120,170,0.12)';
   ctx.beginPath();
   for (let x = Math.floor(tl.x); x <= br.x; x++) { ctx.moveTo(x, br.y); ctx.lineTo(x, tl.y); }
