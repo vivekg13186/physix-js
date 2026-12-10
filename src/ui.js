@@ -1,3 +1,4 @@
+import { toggleTree } from './tree.js';
 // Building the toolbar and buttons, keeping them in sync with the state, the inspector, keyboard shortcuts, files.
 import * as sound from './sound.js';
 import { LEVELS, levelIndex } from './levels.js';
@@ -152,7 +153,7 @@ export function buildUI() {
     }
     if (act === 'ungroup') {
       const ids = groupOf(id);
-      commit((s) => s.bodies.forEach((b) => { if (ids.includes(b.id)) delete b.group; }));
+      commit((s) => s.bodies.forEach((b) => { if (ids.includes(b.id)) { delete b.group; delete b.groupName; } }));
       flash('✂️ Taken apart – now every piece moves on its own'); return;
     }
     if ((act === 'rotl' || act === 'rotr') && findBody(id).group) {
@@ -320,7 +321,9 @@ window.addEventListener('keydown', (e) => {
       return;
     }
   }
-  const t = TOOLS.find((x) => x.key === e.key.toLowerCase());
+  const k = e.key.toLowerCase();
+  if (k === 'i' && !mod) { toggleTree(); return; }
+  const t = TOOLS.find((x) => x.key === k || x.alt === k); // letters (M, S, D, B…) and the old number keys
   if (t && !mod) selectTool(t.id);
 });
 
@@ -433,10 +436,10 @@ function multiAction(act) {
     sound.pop(); flash('📋 Copied! The copy is picked now'); updateUI();
   } else if (act === 'group') {
     const g = uid();
-    commit((s) => s.bodies.forEach((b) => { if (ids.includes(b.id)) b.group = g; }));
+    commit((s) => s.bodies.forEach((b) => { if (ids.includes(b.id)) { b.group = g; b.groupName = 'My machine'; } }));
     sound.click(); flash('🔗 Now it is one machine – ✋ Move drags all of it');
   } else if (act === 'ungroup') {
-    commit((s) => s.bodies.forEach((b) => { if (ids.includes(b.id)) delete b.group; }));
+    commit((s) => s.bodies.forEach((b) => { if (ids.includes(b.id)) { delete b.group; delete b.groupName; } }));
     flash('✂️ Taken apart');
   } else if (act === 'savepart') {
     openSavePart(ids);

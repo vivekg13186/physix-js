@@ -86,7 +86,16 @@ Drag the blue dot on a selected ball or box to resize it. ✨ Trails shows where
 things go *thump* when they hit, bouncy stuff goes *boing*, and motors hum. Free-rolling balls get googly eyes.
 On a tablet, use two fingers to zoom and move around.
 
-**Keys:** arrow keys nudge (Shift = more) · hold `Alt` to place without snapping · `Space` play/pause · `Esc` stop · `1`–`0` tools · `Ctrl+Z` / `Ctrl+Shift+Z` undo/redo · `Delete` removes the selected shape · mouse wheel zooms · right-drag pans.
+**🌳 Inspector** (top bar, or `I`): a panel listing everything in your world as a tree: each machine, its shapes, and
+the pins, motors, glue, springs, ropes, rockets and wires on them. Tap a row to select it (and the other way round),
+🔎 search by name or stuff, 🎯 Show jumps the camera there. The details below let you type exact X, Y, angle, size, stuff,
+motor speed and more. While playing they turn live: speed, spin, how hard each joint is pulling (with a bar towards
+its breaking point), how far a motor has turned, and whether a button is pressed.
+The **🩺 Checks** tab (red number = problems) spots common mistakes: a joint between two stuck things, a pin in empty air,
+a spring too short to do anything, a rocket on a stuck shape, shapes overlapping before Play, double joints, things far
+away, a hero with no goal, and, while playing, joints that broke and shapes that are gone. Tap a check to jump to it.
+
+**Keys:** `M` Move · `S` Select · `B` Box · `D` Draw · `P` Parts · `T` Star · `N` Button · `X` Wire · `E` Erase · `R` Rocket · `W` Water · `G` Goal · `V` Wind · `I` 🌳 Inspector · the old number keys still work (`1` Move, `2` Ball, `3` Box, `4` Draw, `5` Ramp … `0` Rope) · arrow keys nudge (Shift = more) · hold `Alt` to place without snapping · `Space` play/pause · `Esc` stop · `Ctrl+Z` / `Ctrl+Shift+Z` undo/redo · `Delete` removes the selected shape · mouse wheel zooms · right-drag pans.
 
 Your world autosaves in the browser. 📂 Examples loads a starter world.
 
@@ -110,6 +119,7 @@ src/loop.js        Frame loop: fixed 60 Hz physics, smooth drawing in between, c
 src/challenges.js  Stars, goals, winning, levels menu, best scores
 src/tutorial.js    First-time guided tutorial
 src/learn.js       Speed/height graph and the Forces view
+src/tree.js        🌳 Inspector: tree of shapes and constraints, details, live values, Checks
 src/worlds.js      "My worlds" gallery, share links + QR codes, installing as an app
 src/scene.js       Scene model (plain JSON), materials, example worlds
 src/levels.js      Challenge levels
@@ -122,7 +132,7 @@ src/gallery.js     "My worlds" storage
 src/sound.js       Synthesized sound effects (Web Audio, no sound files)
 src/vendor/        qrcode-generator (MIT, Kazuhiko Arase)
 public/            App icons, manifest and service worker (offline support)
-tests/regress.py   End-to-end test suite (93 checks)
+tests/regress.py   End-to-end test suite (105 checks)
 ```
 
 The scene JSON is the source of truth. The physics world is rebuilt from it on every edit and on Stop,
@@ -135,7 +145,7 @@ message). Things that fall off the edge of the world are removed while playing a
 
 `tests/regress.py` drives the real app in a browser and checks every feature: all tools, undo/redo, Play/Stop,
 the inspector, water, breaking joints, buttons and wires, all eight challenges (not winnable by doing nothing, winnable
-with the intended trick), blocked tools, the tutorial, graph and forces, every material and wind, all parts and group moves/copies, selecting several things and saving your own parts, snapping, lining up and arrow keys, gallery, share links, pinch-zoom, smooth camera,
+with the intended trick), blocked tools, the tutorial, graph and forces, every material and wind, all parts and group moves/copies, selecting several things and saving your own parts, snapping, lining up and arrow keys, shortcut keys, the Inspector and its checks, gallery, share links, pinch-zoom, smooth camera,
 limits, and every button.
 
 ```bash

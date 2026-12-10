@@ -26,12 +26,12 @@ export function roomFor(kind) {
 }
 
 export const TOOLS = [
-  { id: 'hand',   icon: '✋', label: 'Move',   key: '1', hint: 'Drag shapes to move them · tap one to change or resize it', runHint: 'Grab things and throw them!' },
-  { id: 'select', icon: '⬚', label: 'Select', key: 'q', hint: 'Drag a box around things to pick them all · tap to add or remove one' },
+  { id: 'hand',   icon: '✋', label: 'Move',   key: 'm', alt: '1', hint: 'Drag shapes to move them · tap one to change or resize it', runHint: 'Grab things and throw them!' },
+  { id: 'select', icon: '⬚', label: 'Select', key: 's', alt: 'q', hint: 'Drag a box around things to pick them all · tap to add or remove one' },
   { id: 'parts',  icon: '🧩', label: 'Parts',  key: 'p', hint: 'Pick a ready-made machine to drop in' },
   { id: 'circle', icon: '⚽', label: 'Ball',   key: '2', hint: 'Tap for a ball, or drag to make it bigger' },
-  { id: 'box',    icon: '📦', label: 'Box',    key: '3', hint: 'Tap for a box, or drag to draw one' },
-  { id: 'draw',   icon: '🖍️', label: 'Draw',   key: '4', hint: 'Draw any shape with your finger – it will fall and roll!' },
+  { id: 'box',    icon: '📦', label: 'Box',    key: 'b', alt: '3', hint: 'Tap for a box, or drag to draw one' },
+  { id: 'draw',   icon: '🖍️', label: 'Draw',   key: 'd', alt: '4', hint: 'Draw any shape with your finger – it will fall and roll!' },
   { id: 'pen',    icon: '✏️', label: 'Ramp',   key: '5', hint: 'Draw a ramp, a slide or a bowl (it stays put)' },
   { id: 'hinge',  icon: '📍', label: 'Pin',    key: '6', hint: 'Tap a shape to pin it – it can still spin around the pin' },
   { id: 'motor',  icon: '⚙️', label: 'Motor',  key: '7', hint: 'Tap a wheel to make it spin by itself · tap a motor to flip it' },
@@ -42,8 +42,8 @@ export const TOOLS = [
   { id: 'water',  icon: '💧', label: 'Water',  key: 'w', hint: 'Drag to fill a pool of water – light things float!' },
   { id: 'wind',   icon: '🌬️', label: 'Wind',   key: 'v', hint: 'Drag to make a windy area – tap it with ✋ to change the direction' },
   { id: 'goal',   icon: '🎯', label: 'Goal',   key: 'g', hint: 'Drag to make a goal. Bring the 👑 hero (or anything) into it to win' },
-  { id: 'star',   icon: '⭐', label: 'Star',   key: 's', hint: 'Tap to place a star to collect' },
-  { id: 'button', icon: '🔘', label: 'Button', key: 'b', hint: 'Tap to place a button. Then use 🔌 Wire to connect it to a motor or rocket' },
+  { id: 'star',   icon: '⭐', label: 'Star',   key: 't', hint: 'Tap to place a star to collect' },
+  { id: 'button', icon: '🔘', label: 'Button', key: 'n', hint: 'Tap to place a button. Then use 🔌 Wire to connect it to a motor or rocket' },
   { id: 'wire',   icon: '🔌', label: 'Wire',   key: 'x', hint: 'Tap a 🔘 button, then a ⚙️ motor or 🚀 rocket – the button will control it' },
   { id: 'eraser', icon: '🧽', label: 'Erase',  key: 'e', hint: 'Tap or swipe over things to erase them' },
 ];
@@ -72,6 +72,7 @@ export const state = {
   forcesOn: false,       // show force arrows while playing
   graphId: null,         // shape whose speed and height are graphed
   graphData: [],         // [{ t, speed, height }] for the last few seconds
+  treePick: null,        // what the 🌳 Inspector shows: { type: 'world'|'body'|'joint'|'rocket'|'wire', id }
   collected: new Set(),  // stars picked up during this run
   won: false,
   goalTimer: 0,

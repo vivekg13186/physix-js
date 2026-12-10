@@ -11,7 +11,7 @@ import { triangulate, signedArea, centroid } from './geometry.js';
 export const MOTOR_TORQUE = 600;
 export const SENSOR_KINDS = new Set(['water', 'goal', 'star', 'button', 'wind']);
 const WATER_DENSITY = 1.2;  // a bit denser than "Normal", so normal stuff just floats
-const BREAK_FORCE = { glue: 140, rope: 110, spring: 140, hinge: 180, motor: 220 };
+export const BREAK_FORCE = { glue: 140, rope: 110, spring: 140, hinge: 180, motor: 220 };
 const SHATTER_SPEED = 7;      // glass breaks when it hits something this hard (m/s change)
 const MAGNET_RANGE = 7;       // metres
 const MAGNET_PULL = 45;       // pull at 1 m, as acceleration of the attracted thing (m/s²)
@@ -61,6 +61,7 @@ export class Physics {
     scene.thrusters ||= [];
     scene.wires ||= [];
     this.jointsById.clear();
+    this.broken = new Set();       // scene joint ids that snapped during this run
     this.off.clear();
     this.flipped.clear();
     this.pressCount.clear();
@@ -486,6 +487,7 @@ export class Physics {
           const at = j.getAnchorA();
           const point = { x: at.x, y: at.y };
           this.world.destroyJoint(j);
+          this.broken.add(sj.id);
           this.onBreak?.(sj, point);
         }
       }

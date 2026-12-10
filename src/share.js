@@ -82,6 +82,7 @@ export function sanitizeScene(raw) {
     if (b.kind === 'button') { sb.w = 1.2; sb.h = 0.4; sb.action = ACTIONS.has(b.action) ? b.action : 'start'; }
     if (b.hero) sb.hero = true;
     if (b.group) sb.group = id(b.group);
+    if (b.group && typeof b.groupName === 'string') sb.groupName = b.groupName.slice(0, 40);
     if (b.noCollide) sb.noCollide = id(b.noCollide);
     if (b.locked) sb.locked = true;
     ids.add(sb.id);

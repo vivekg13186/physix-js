@@ -26,6 +26,7 @@
     </div>
     <div class="group">
       <button id="btn-levels" class="challenges" title="Challenges">🏆<span class="lbl"> Challenges</span></button>
+      <button id="btn-tree" class="toggle" title="Inspector: every shape and connection, with checks (I)">🌳<span class="lbl"> Inspector</span></button>
       <button id="btn-help" title="How to play">❓</button>
       <button id="btn-sound" title="Sound on/off">🔊</button>
       <button id="btn-undo" title="Undo (Ctrl+Z)">↶</button>
@@ -61,6 +62,16 @@
       <span style="color:#fb8c00">➜ rocket</span><span style="color:#78909c">➜ wind</span>
       <span style="color:#8e24aa">➜ magnet</span><span style="color:#43a047">➜ speed</span>
     </div>
+    <aside id="tree" hidden>
+      <div class="tree-head">
+        <button data-tab="tree" class="on">🌳 Tree</button>
+        <button data-tab="checks">🩺 Checks <span id="tree-badge" class="ok">✓</span></button>
+        <button id="tree-close" title="Close (I)">✕</button>
+      </div>
+      <input id="tree-search" type="search" placeholder="🔎 Find… (ball, motor, rubber)" />
+      <div id="tree-body"></div>
+      <div id="tree-details"></div>
+    </aside>
     <div id="coach" hidden>
       <div id="coach-text"></div>
       <div id="coach-dots"></div>

@@ -179,7 +179,7 @@ export function buildPart(id, x, y) {
     : part.make(x, y);
   const group = uid();
   return {
-    bodies: out.bodies.map((b) => ({ ...b, group })),
+    bodies: out.bodies.map((b) => ({ ...b, group, groupName: part.title })),
     joints: out.joints || [],
     thrusters: out.thrusters || [],
     wires: out.wires || [],

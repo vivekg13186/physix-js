@@ -1,6 +1,6 @@
-"""Physix regression suite: drives the real app in Chromium and checks every feature (95 checks).
-Usage:  npm run dev   (in another terminal)   then:   python3 tests/regress.py http://localhost:5173 [--quick]
-Needs:  pip install playwright && playwright install chromium   (--quick skips the slow "can it be won by doing nothing" waits)"""
+"""Physix regression suite. Usage: python3 regress.py <base-url> [--quick]
+Drives the real app in Chromium and checks every feature. Prints PASS/FAIL per check."""
+import sys, math, statistics
 from playwright.sync_api import sync_playwright
 
 BASE = sys.argv[1].rstrip('/')
@@ -52,7 +52,7 @@ with sync_playwright() as p:
     tool(pg, 'r'); pg.mouse.click(540, 275)                          # rocket on box
     tool(pg, 'w'); drag(pg, [(800, 450), (1000, 560)])
     tool(pg, 'g'); pg.mouse.click(1050, 300)
-    tool(pg, 's'); pg.mouse.click(900, 300)
+    tool(pg, 't'); pg.mouse.click(900, 300)
     jk = scene(pg, "s.joints.map(j=>j.kind).sort().join(',')")
     check('pin / glue / spring / rope joints', jk == 'glue,hinge,rope,spring', jk)
     check('rocket / water / goal / star', scene(pg, "s.thrusters.length") == 1 and all(x in kinds(pg) for x in ['water', 'goal', 'star']))
@@ -196,7 +196,7 @@ with sync_playwright() as p:
     tool(pg, '1'); pg.mouse.click(710, 560)
     for act in ['fixed', 'fixed', 'follow', 'hero', 'hero', 'rotl', 'rotr', 'color']:
         if pg.is_visible(f'[data-act="{act}"]'): pg.click(f'[data-act="{act}"]')
-    for k in ['1','2','3','4','5','6','7','8','9','0','r','w','g','s','e','Escape']: pg.keyboard.press(k)
+    for k in ['1','2','3','4','5','6','7','8','9','0','m','s','d','b','r','w','g','t','n','e','Escape']: pg.keyboard.press(k)
     pg.click('#btn-levels'); pg.locator('.level-card').nth(2).click()
     pg.evaluate("(()=>{const {state}=window.__physix; const h=state.scene.bodies.find(b=>b.hero); state.scene.thrusters.push({id:'r9',body:h.id,local:{x:0,y:-0.4},dir:{x:0,y:1},power:1})})()")
     pg.click('#btn-play'); pg.wait_for_selector('#win:not([hidden])', timeout=8000)
@@ -206,7 +206,7 @@ with sync_playwright() as p:
 
     # ---- "when → then": button + wires made with the real tools
     fresh(pg, 'car')
-    tool(pg, 'b'); pg.mouse.click(400, 620)
+    tool(pg, 'n'); pg.mouse.click(400, 620)
     tool(pg, '2'); pg.mouse.click(400, 200)
     tool(pg, 'x'); pg.mouse.click(400, 615); pg.mouse.click(622, 580); pg.mouse.click(400, 615); pg.mouse.click(710, 580)
     check('wire tool connects a button to two motors', scene(pg, "s.wires.length") == 2)
@@ -439,6 +439,56 @@ with sync_playwright() as p:
     # snapped thin boxes stay thin
     fresh(pg, 'empty'); pg.click('#btn-snap'); tool(pg, '3'); dragw((-2.5, 2), (2.5, 2.2))
     check('with snap a thin drag makes a ½ m thin box', scene(pg, "(()=>{const b=s.bodies.find(b=>b.kind==='box'); return [b.w, b.h]})()") == [5, 0.5])
+
+    # ---- letter shortcuts
+    fresh(pg, 'empty')
+    got = {}
+    for k in ['m', 's', 'd', 'b', 't', 'n', '1', 'q', '3', '4']:
+        pg.keyboard.press(k); got[k] = pg.evaluate("window.__physix.state.tool")
+    check('shortcut keys M S D B (and T, N, old numbers)', got == {'m': 'hand', 's': 'select', 'd': 'draw', 'b': 'box', 't': 'star', 'n': 'button', '1': 'hand', 'q': 'select', '3': 'box', '4': 'draw'}, got)
+
+    # ---- 🌳 Inspector
+    fresh(pg, 'car')
+    pg.keyboard.press('i'); pg.wait_for_timeout(200)
+    txt = pg.inner_text('#tree-body')
+    check('I opens the Inspector with a tree of shapes and constraints', pg.is_visible('#tree') and '🌍 World' in txt and 'Motor' in txt and 'Ball' in txt, txt[:120])
+    pg.locator('#tree .node.pickable', has_text='Box').first.click(); pg.wait_for_timeout(150)
+    sel = pg.evaluate("window.__physix.state.selectedId"); pick = pg.evaluate("window.__physix.state.treePick")
+    check('clicking a tree row selects it on the canvas', sel and pick['id'] == sel, (sel, pick))
+    inp = pg.locator('#tree-details input[data-edit="body.x"]'); inp.fill('4.25'); inp.press('Enter'); pg.wait_for_timeout(150)
+    x = scene(pg, f"s.bodies.find(b=>b.id==='{sel}').x")
+    pg.keyboard.press('Control+z'); pg.wait_for_timeout(100)
+    x2 = scene(pg, f"s.bodies.find(b=>b.id==='{sel}').x")
+    check('Inspector edits X and it can be undone', x == 4.25 and x2 != 4.25, (x, x2))
+    pg.locator('#tree .node.pickable', has_text='Motor').first.click(); pg.wait_for_timeout(100)
+    pg.keyboard.press(' '); pg.wait_for_timeout(1200)
+    live = pg.inner_text('#tree-details')
+    check('Inspector shows live joint force and turning while playing', 'Pull / push' in live and 'rpm' in live, live[-160:])
+    pg.keyboard.press('Escape'); pg.keyboard.press('i')
+    check('I closes the Inspector', not pg.is_visible('#tree'))
+    warns = pg.evaluate("""(() => { const P = window.__physix, out = {};
+      for (const l of P.LEVELS) { P.setScene(l.make()); const w = P.checks().filter(c => c.level === 'warn'); if (w.length) out['level ' + l.id] = w.map(c => c.text); }
+      for (const part of P.PARTS) { const s = P.emptyScene(), r = P.buildPart(part.id, 0, 3); s.bodies.push(...r.bodies); s.joints.push(...r.joints); s.thrusters = r.thrusters; s.wires = r.wires;
+        P.setScene(s); const w = P.checks().filter(c => c.level === 'warn'); if (w.length) out['part ' + part.id] = w.map(c => c.text); }
+      return out; })()""")
+    check('no false warnings for any level or ready-made part', not warns, warns)
+    for t in [o for o in pg.eval_on_selector_all('#sel-template option', 'os => os.map(o => o.value)') if o]:
+        pg.select_option('#sel-template', t); pg.wait_for_timeout(50)
+        w = pg.evaluate("window.__physix.checks().filter(c => c.level === 'warn').map(c => c.text)")
+        if w: warns[t] = w
+    check('no false warnings for any example', not warns, warns)
+    found = pg.evaluate("""(() => { const P = window.__physix, s = P.emptyScene(), id = (n) => 'x' + n;
+      const B = (n, x, y, fixed) => ({ id: id(n), kind: 'box', x, y, angle: 0, w: 2, h: 2, fixed: !!fixed, material: 'normal', color: '#f00' });
+      s.bodies.push(B(1, 0, 3), B(2, 0.5, 3.2), B(3, -6, 3, true), B(4, -9, 3, true), { id: 'x5', kind: 'circle', x: 6, y: 3, angle: 0, r: 0.5, material: 'normal', color: '#0f0' });
+      s.joints.push({ id: 'j1', kind: 'glue', a: 'x3', la: { x: 0, y: 0 }, b: 'x4', lb: { x: 0, y: 0 } }, { id: 'j2', kind: 'hinge', a: 'x5', la: { x: 3, y: 3 }, b: null, lb: { x: 9, y: 6 } },
+        { id: 'j3', kind: 'spring', a: 'x1', la: { x: 0, y: 0 }, b: 'x5', lb: { x: -6, y: 0 } });
+      s.thrusters = [{ id: 'r1', body: 'x3', local: { x: 0, y: 0 }, dir: { x: 0, y: 1 }, power: 1 }];
+      P.setScene(s); return P.checks().filter(c => c.level === 'warn').map(c => c.sel.id).sort(); })()""")
+    check('Checks find stuck joints, pins in the air, short springs, rockets on stuck shapes and overlaps', found == sorted(['j1', 'j2', 'j3', 'r1', 'x1']), found)
+    pg.keyboard.press('i'); pg.click('[data-tab=checks]'); pg.wait_for_timeout(100)
+    badge = pg.inner_text('#tree-badge'); pg.locator('#tree .check', has_text='overlap').first.click(); pg.wait_for_timeout(100)
+    check('Checks tab has a problem count and jumps to the problem', badge == '5' and pg.evaluate("window.__physix.state.selectedId") == 'x1', badge)
+    pg.keyboard.press('i')
 
     check('no errors in the console', not errors, errors[:3])
     br.close()
