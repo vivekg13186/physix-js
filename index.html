@@ -4,56 +4,170 @@
   <meta charset="UTF-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1, user-scalable=no, viewport-fit=cover" />
   <title>Physix – Physics Playground</title>
-  <meta name="description" content="A simple physics playground for kids: build, press play, watch it go." />
-  <meta name="theme-color" content="#ffd93d" />
+  <meta name="description" content="A physics playground: build machines, press play, see what happens." />
+  <meta name="theme-color" content="#f3f5f8" />
   <link rel="manifest" href="/manifest.webmanifest" />
   <link rel="icon" type="image/png" href="/icons/icon-192.png" />
   <link rel="apple-touch-icon" href="/icons/apple-touch-icon.png" />
   <meta name="apple-mobile-web-app-capable" content="yes" />
   <meta name="mobile-web-app-capable" content="yes" />
 </head>
-<body>
-  <header id="topbar">
-    <div class="brand">⚛️ Physix</div>
-    <div class="group" id="play-controls">
-      <button id="btn-play" class="big play" title="Play / Pause (Space)">▶ Play</button>
-      <button id="btn-stop" class="big stop" title="Stop and go back (Esc)" disabled>⏹ Stop</button>
-      <button id="btn-slow" class="toggle" title="Slow motion">🐢<span class="lbl"> Slow</span></button>
-      <button id="btn-gravity" class="toggle on" title="Gravity on/off">🌍<span class="lbl"> Gravity</span></button>
-      <button id="btn-trails" class="toggle" title="Show motion trails">✨<span class="lbl"> Trails</span></button>
-      <button id="btn-forces" class="toggle" title="Show the pushes and pulls (forces)">🏹<span class="lbl"> Forces</span></button>
-      <button id="btn-snap" class="toggle" title="Snap to grid: things line up on a ½ m grid (hold Alt to place freely)">📐<span class="lbl"> Snap</span></button>
+<body class="screen-home">
+  <!-- ======================================================= page 1: start page -->
+  <section id="home">
+    <header class="home-head">
+      <div class="logo"><span class="logo-mark"></span>Physix</div>
+      <p class="tagline">Build machines. Press play. See what happens.</p>
+      <div class="home-tools">
+        <button id="home-open-file" class="text-btn" data-icon="upload">Open file</button>
+        <button id="btn-install" class="text-btn" data-icon="smartphone" hidden>Install app</button>
+      </div>
+    </header>
+
+    <div id="welcome" class="welcome" hidden>
+      <div>
+        <h3>New here?</h3>
+        <p>Take the two-minute tour: make a ball, draw a ramp and press play.</p>
+      </div>
+      <button id="welcome-start" class="primary-btn" data-icon="graduation">Start the tour</button>
+      <button id="welcome-close" class="icon-btn" data-icon="x" title="Hide"></button>
     </div>
-    <div class="group">
-      <button id="btn-levels" class="challenges" title="Challenges">🏆<span class="lbl"> Challenges</span></button>
-      <button id="btn-tree" class="toggle" title="Inspector: every shape and connection, with checks (I)">🌳<span class="lbl"> Inspector</span></button>
-      <button id="btn-help" title="How to play">❓</button>
-      <button id="btn-sound" title="Sound on/off">🔊</button>
-      <button id="btn-undo" title="Undo (Ctrl+Z)">↶</button>
-      <button id="btn-redo" title="Redo (Ctrl+Shift+Z)">↷</button>
-      <select id="sel-template" title="Start from an example">
-        <option value="">📂 Examples</option>
-      </select>
-      <button id="btn-gallery" title="My worlds: save and open">📸<span class="lbl"> My worlds</span></button>
-      <button id="btn-share" title="Share this world">🔗<span class="lbl"> Share</span></button>
-      <button id="btn-install" title="Install as an app" hidden>📲</button>
-      <input id="file-input" type="file" accept=".json,application/json" hidden />
+
+    <section class="home-sec" id="sec-projects">
+      <div class="sec-head">
+        <h2>My projects</h2>
+        <span class="sec-note">Projects save themselves while you build</span>
+      </div>
+      <div class="card-grid" id="project-list"></div>
+    </section>
+
+    <section class="home-sec" id="sec-challenges">
+      <div class="sec-head">
+        <h2>Challenges</h2>
+        <div class="progress"><div id="challenge-bar"></div></div>
+        <span class="sec-note" id="challenge-progress"></span>
+      </div>
+      <div class="card-grid" id="challenge-list"></div>
+    </section>
+
+    <section class="home-sec" id="sec-examples">
+      <div class="sec-head">
+        <h2>Start from an example</h2>
+        <span class="sec-note">Opens a copy – change anything you like</span>
+      </div>
+      <div class="card-grid" id="example-list"></div>
+    </section>
+
+    <section class="home-sec" id="sec-learn">
+      <div class="sec-head">
+        <h2>Learn</h2>
+        <span class="sec-note">Short guides that build something step by step</span>
+      </div>
+      <div class="card-grid learn-grid" id="learn-list"></div>
+    </section>
+    <footer class="home-foot">Physix · made with Planck.js</footer>
+  </section>
+
+  <div id="card-menu" class="menu" hidden>
+    <button class="menu-item" data-cmd="open" data-icon="play">Open</button>
+    <button class="menu-item" data-cmd="rename" data-icon="pencil">Rename</button>
+    <button class="menu-item" data-cmd="duplicate" data-icon="copy">Duplicate</button>
+    <button class="menu-item" data-cmd="share" data-icon="share">Share link</button>
+    <button class="menu-item" data-cmd="download" data-icon="download">Download file</button>
+    <div class="menu-sep"></div>
+    <button class="menu-item danger" data-cmd="delete" data-icon="trash">Delete</button>
+  </div>
+
+  <!-- ======================================================= page 2: editor -->
+  <header id="topbar">
+    <div class="tb-left">
+      <button id="btn-home" class="icon-btn" data-icon="house" title="Start page"></button>
+      <input id="project-name" maxlength="40" spellcheck="false" title="Project name – click to rename" />
+      <div id="challenge-name" hidden></div>
+    </div>
+    <div class="tb-center">
+      <button id="btn-undo" class="icon-btn" data-icon="undo" title="Undo (Ctrl+Z)"></button>
+      <button id="btn-redo" class="icon-btn" data-icon="redo" title="Redo (Ctrl+Shift+Z)"></button>
+      <span class="tb-sep"></span>
+      <button id="btn-play" class="play-btn" title="Play / Pause (Space)"></button>
+      <button id="btn-stop" class="stop-btn" data-icon="stop" title="Stop and go back (Esc)" disabled><span>Stop</span></button>
+    </div>
+    <div class="tb-right">
+      <div class="menu-wrap">
+        <button id="btn-view" class="text-btn" data-icon="eye" title="View options"><span>View</span></button>
+        <div id="view-menu" class="menu" hidden>
+          <div class="menu-title">While playing</div>
+          <button id="btn-slow" class="menu-item toggle" data-icon="snail">Slow motion</button>
+          <button id="btn-trails" class="menu-item toggle" data-icon="sparkles">Motion trails</button>
+          <button id="btn-forces" class="menu-item toggle" data-icon="forces">Show forces</button>
+          <div class="menu-title">World</div>
+          <button id="btn-gravity" class="menu-item toggle" data-icon="gravity">Gravity</button>
+          <button id="btn-snap" class="menu-item toggle" data-icon="grid">Snap to grid</button>
+          <button id="btn-sound" class="menu-item toggle" data-icon="volume">Sound</button>
+          <div class="menu-title">Panels</div>
+          <button id="btn-stuff" class="menu-item toggle" data-icon="palette">Stuff</button>
+          <button id="btn-tree" class="menu-item toggle" data-icon="tree">Inspector<kbd>I</kbd></button>
+          <div class="menu-sep"></div>
+          <button id="btn-help" class="menu-item" data-icon="graduation">Take the tour again</button>
+        </div>
+      </div>
+      <button id="btn-share" class="text-btn" data-icon="share" title="Share this world"><span>Share</span></button>
+      <button id="btn-panel" class="icon-btn" data-icon="panel" title="Show or hide the side panel"></button>
     </div>
   </header>
 
-  <aside id="toolbar"></aside>
+  <nav id="toolbar" aria-label="Tools"></nav>
+  <div id="flyout" class="flyout" hidden></div>
 
   <main id="stage">
     <canvas id="canvas"></canvas>
     <div id="zoom">
-      <button id="btn-zoom-in" title="Zoom in">＋</button>
-      <button id="btn-zoom-out" title="Zoom out">－</button>
-      <button id="btn-zoom-home" title="Back to start">🏠</button>
+      <button id="btn-zoom-in" class="icon-btn" data-icon="zoom-in" title="Zoom in"></button>
+      <button id="btn-zoom-out" class="icon-btn" data-icon="zoom-out" title="Zoom out"></button>
+      <button id="btn-zoom-home" class="icon-btn" data-icon="scan" title="Back to the start view"></button>
     </div>
     <div id="hint"></div>
     <div id="level-banner" hidden></div>
+
+    <!-- what you can do with the selected thing -->
+    <div id="inspector" hidden>
+      <button data-act="fixed" title="Stick it in place">Stuck</button>
+      <button data-act="follow" title="Camera follows this while playing">Follow</button>
+      <button data-act="hero" title="The hero has to reach the goal">Hero</button>
+      <button data-act="graph" title="Draw a graph of its speed and height">Graph</button>
+      <button data-act="gear" title="Give this ball teeth: gears that touch turn each other">Gear</button>
+      <button data-act="pen" title="Put a pen where you tapped: it draws the path of that spot while playing">Pen</button>
+      <button data-act="rotl" title="Turn left">Turn</button>
+      <button data-act="rotr" title="Turn right">Turn</button>
+      <button data-act="color" title="New colour">Colour</button>
+      <button data-act="flip" title="Turn it the other way">Flip</button>
+      <button data-act="break" title="Snaps if pulled too hard">Breakable</button>
+      <button data-act="do-start" title="When pressed: start its motors and rockets">Starts</button>
+      <button data-act="do-stop" title="When pressed: stop its motors and rockets">Stops</button>
+      <button data-act="do-flip" title="When pressed: flip their direction">Flips</button>
+      <button data-act="wind-left" title="Wind blows left">Left</button>
+      <button data-act="wind-up" title="Wind blows up">Up</button>
+      <button data-act="wind-down" title="Wind blows down">Down</button>
+      <button data-act="wind-right" title="Wind blows right">Right</button>
+      <button data-act="copy" title="Make a copy">Copy</button>
+      <button data-act="ungroup" title="Take this machine apart into separate pieces">Apart</button>
+      <button data-act="group" title="Join these into one machine that moves together">Join</button>
+      <button data-act="align" title="Line things up or spread them out evenly">Line up</button>
+      <button data-act="savepart" title="Keep this machine in Parts to use again">Save part</button>
+      <button data-act="delete" class="danger" title="Delete">Delete</button>
+      <div class="row-break" hidden></div>
+      <button data-act="al-left" title="Line up the left sides">Left</button>
+      <button data-act="al-cx" title="Line up the middles (up and down line)">Centre</button>
+      <button data-act="al-right" title="Line up the right sides">Right</button>
+      <button data-act="al-top" title="Line up the tops">Top</button>
+      <button data-act="al-cy" title="Line up the middles (sideways line)">Middle</button>
+      <button data-act="al-bottom" title="Line up the bottoms – same floor">Bottom</button>
+      <button data-act="sp-x" title="Spread out evenly from left to right">Spread</button>
+      <button data-act="sp-y" title="Spread out evenly from bottom to top">Spread</button>
+    </div>
+
     <div id="graph" hidden>
-      <div class="graph-head"><span>📈 Speed and height</span><button id="graph-close" title="Close">✕</button></div>
+      <div class="graph-head"><span>Speed and height</span><button id="graph-close" class="icon-btn small" data-icon="x" title="Close"></button></div>
       <canvas id="graph-canvas"></canvas>
       <div id="graph-values"></div>
     </div>
@@ -62,145 +176,94 @@
       <span style="color:#fb8c00">➜ rocket</span><span style="color:#78909c">➜ wind</span>
       <span style="color:#8e24aa">➜ magnet</span><span style="color:#43a047">➜ speed</span>
     </div>
-    <aside id="tree" hidden>
-      <div class="tree-head">
-        <button data-tab="tree" class="on">🌳 Tree</button>
-        <button data-tab="checks">🩺 Checks <span id="tree-badge" class="ok">✓</span></button>
-        <button id="tree-close" title="Close (I)">✕</button>
-      </div>
-      <input id="tree-search" type="search" placeholder="🔎 Find… (ball, motor, rubber)" />
-      <div id="tree-body"></div>
-      <div id="tree-details"></div>
-    </aside>
     <div id="coach" hidden>
       <div id="coach-text"></div>
       <div id="coach-dots"></div>
       <div class="row">
-        <button id="coach-levels" class="challenges" hidden>🏆 Challenges</button>
-        <button id="coach-done" class="play" hidden>Let's go!</button>
-        <button id="coach-skip">Skip</button>
+        <button id="coach-back" class="text-btn" hidden>Back</button>
+        <button id="coach-levels" class="text-btn" hidden>Challenges</button>
+        <button id="coach-next" class="primary-btn" hidden>Next</button>
+        <button id="coach-done" class="primary-btn" hidden>Let's go!</button>
+        <button id="coach-skip" class="text-btn">Skip</button>
       </div>
     </div>
   </main>
 
-  <aside id="materials">
-    <div class="label">Stuff</div>
-    <div id="material-list"></div>
+  <aside id="panel" hidden>
+    <div class="panel-tabs">
+      <button data-panel="stuff">Stuff</button>
+      <button data-panel="inspector">Inspector</button>
+      <button id="panel-close" class="icon-btn small" data-icon="x" title="Close the panel"></button>
+    </div>
+    <div id="panel-stuff" class="panel-body">
+      <p class="panel-help">What new shapes are made of. With something selected, it changes that too.</p>
+      <div id="material-list"></div>
+    </div>
+    <div id="tree" hidden>
+      <div class="tree-head">
+        <button data-tab="tree" class="on">Tree</button>
+        <button data-tab="checks">Checks <span id="tree-badge" class="ok">✓</span></button>
+      </div>
+      <input id="tree-search" type="search" placeholder="Find… (ball, motor, rubber)" />
+      <div id="tree-body"></div>
+      <div id="tree-details"></div>
+    </div>
   </aside>
 
-  <div id="inspector" hidden>
-    <button data-act="fixed" title="Stick it in place"><b>📌</b><span>Stuck</span></button>
-    <button data-act="follow" title="Camera follows this while playing"><b>🎥</b><span>Follow</span></button>
-    <button data-act="hero" title="The hero has to reach the goal"><b>👑</b><span>Hero</span></button>
-    <button data-act="graph" title="Draw a graph of its speed and height"><b>📈</b><span>Graph</span></button>
-    <button data-act="gear" title="Give this ball teeth: gears that touch turn each other"><b>⚙️</b><span>Gear</span></button>
-    <button data-act="pen" title="Put a pen where you tapped: it draws the path of that spot while playing"><b>✏️</b><span>Pen</span></button>
-    <button data-act="rotl" title="Turn left"><b>⟲</b><span>Turn</span></button>
-    <button data-act="rotr" title="Turn right"><b>⟳</b><span>Turn</span></button>
-    <button data-act="color" title="New colour"><b>🎨</b><span>Colour</span></button>
-    <button data-act="flip" title="Turn it the other way"><b>🔄</b><span>Flip</span></button>
-    <button data-act="break" title="Snaps if pulled too hard"><b>💥</b><span>Breakable</span></button>
-    <button data-act="do-start" title="When pressed: start its motors and rockets"><b>▶</b><span>Starts</span></button>
-    <button data-act="do-stop" title="When pressed: stop its motors and rockets"><b>⏸</b><span>Stops</span></button>
-    <button data-act="do-flip" title="When pressed: flip their direction"><b>🔄</b><span>Flips</span></button>
-    <button data-act="wind-left" title="Wind blows left"><b>⬅</b><span>Left</span></button>
-    <button data-act="wind-up" title="Wind blows up"><b>⬆</b><span>Up</span></button>
-    <button data-act="wind-down" title="Wind blows down"><b>⬇</b><span>Down</span></button>
-    <button data-act="wind-right" title="Wind blows right"><b>➡</b><span>Right</span></button>
-    <button data-act="copy" title="Make a copy"><b>📋</b><span>Copy</span></button>
-    <button data-act="ungroup" title="Take this machine apart into separate pieces"><b>✂️</b><span>Apart</span></button>
-    <button data-act="group" title="Join these into one machine that moves together"><b>🔗</b><span>Join</span></button>
-    <button data-act="align" title="Line things up or spread them out evenly"><b>📏</b><span>Line up</span></button>
-    <button data-act="savepart" title="Keep this machine in 🧩 Parts to use again"><b>⭐</b><span>Save</span></button>
-    <button data-act="delete" class="danger" title="Delete"><b>🗑</b><span>Delete</span></button>
-    <div class="row-break" hidden></div>
-    <button data-act="al-left" title="Line up the left sides"><b>⇤</b><span>Left</span></button>
-    <button data-act="al-cx" title="Line up the middles (up and down line)"><b>⇹</b><span>Centre</span></button>
-    <button data-act="al-right" title="Line up the right sides"><b>⇥</b><span>Right</span></button>
-    <button data-act="al-top" title="Line up the tops"><b>⤒</b><span>Top</span></button>
-    <button data-act="al-cy" title="Line up the middles (sideways line)"><b>⇕</b><span>Middle</span></button>
-    <button data-act="al-bottom" title="Line up the bottoms – same floor"><b>⤓</b><span>Bottom</span></button>
-    <button data-act="sp-x" title="Spread out evenly from left to right"><b>↔</b><span>Spread</span></button>
-    <button data-act="sp-y" title="Spread out evenly from bottom to top"><b>↕</b><span>Spread</span></button>
-  </div>
-
-  <div id="levels" class="modal" hidden>
-    <div class="sheet">
-      <h2>🏆 Challenges</h2>
-      <div id="level-list"></div>
-      <button id="levels-close">Close</button>
-    </div>
-  </div>
-
+  <!-- ======================================================= dialogs -->
   <div id="parts" class="modal" hidden>
-    <div class="sheet">
-      <h2>🧩 Parts</h2>
-      <p class="sub">Pick one, then tap where it should go</p>
+    <div class="sheet wide">
+      <div class="sheet-head"><h2>Parts</h2><button id="parts-close" class="icon-btn" data-icon="x" title="Close"></button></div>
+      <p class="sub">Pick one, then tap where it should go (drag to aim)</p>
       <div id="mypart-section" hidden>
-        <h3>⭐ My parts</h3>
+        <h3>My parts</h3>
         <div id="mypart-list" class="part-grid"></div>
-        <h3>🧩 Ready-made</h3>
+        <h3>Ready-made</h3>
       </div>
       <div id="part-list" class="part-grid"></div>
-      <button id="parts-close">Close</button>
     </div>
   </div>
 
   <div id="savepart" class="modal" hidden>
     <div class="sheet">
-      <h2>⭐ Save as a part</h2>
+      <div class="sheet-head"><h2>Save as a part</h2></div>
       <canvas id="savepart-pic"></canvas>
       <div class="save-row"><input id="savepart-name" maxlength="30" placeholder="Give it a name" /></div>
       <div id="savepart-icons"></div>
       <div class="row">
-        <button id="savepart-ok" class="play">⭐ Save</button>
-        <button id="savepart-cancel">Cancel</button>
+        <button id="savepart-cancel" class="text-btn">Cancel</button>
+        <button id="savepart-ok" class="primary-btn" data-icon="bookmark">Save</button>
       </div>
     </div>
   </div>
 
   <div id="win" class="modal" hidden>
     <div class="sheet">
-      <h2>🎉 You did it!</h2>
+      <h2>You did it!</h2>
       <div id="win-stars"></div>
       <div class="row">
-        <button id="win-next" class="play">➡️ Next challenge</button>
-        <button id="win-again">🔁 Try again</button>
-        <button id="win-keep">Keep playing</button>
-      </div>
-    </div>
-  </div>
-
-  <div id="gallery" class="modal" hidden>
-    <div class="sheet">
-      <h2>📸 My worlds</h2>
-      <div class="save-row">
-        <input id="world-name" maxlength="40" placeholder="Name your world" />
-        <button id="world-save" class="play">💾 Save this world</button>
-      </div>
-      <div id="world-list"></div>
-      <div class="row">
-        <button id="btn-export" title="Save as a file on this device">⬇️ Download file</button>
-        <button id="btn-import" title="Open a world file">⬆️ Open file</button>
-        <button id="gallery-close">Close</button>
+        <button id="win-keep" class="text-btn">Keep playing</button>
+        <button id="win-again" class="text-btn" data-icon="repeat">Try again</button>
+        <button id="win-all" class="text-btn" data-icon="trophy">All challenges</button>
+        <button id="win-next" class="primary-btn" data-icon="arrow-right">Next challenge</button>
       </div>
     </div>
   </div>
 
   <div id="share" class="modal" hidden>
     <div class="sheet">
-      <h2>🔗 Share this world</h2>
+      <div class="sheet-head"><h2>Share this world</h2><button id="share-close" class="icon-btn" data-icon="x" title="Close"></button></div>
       <canvas id="qr" width="260" height="260"></canvas>
       <p id="qr-note">Scan with a phone or tablet camera to open it</p>
       <input id="share-link" readonly />
       <div class="row">
-        <button id="share-copy" class="play">📋 Copy link</button>
-        <button id="share-native" hidden>📤 Send…</button>
-        <button id="share-close">Close</button>
+        <button id="share-native" class="text-btn" hidden>Send…</button>
+        <button id="share-copy" class="primary-btn" data-icon="copy">Copy link</button>
       </div>
     </div>
   </div>
 
+  <input id="file-input" type="file" accept=".json,application/json" hidden />
   <script type="module" src="/src/main.js"></script>
 </body>
 </html>

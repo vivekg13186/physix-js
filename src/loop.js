@@ -13,6 +13,8 @@ export function resize() {
   canvas.height = Math.round(canvas.clientHeight * dpr);
 }
 window.addEventListener('resize', resize);
+// the stage changes size when the side panel opens or closes, not only when the window does
+if (window.ResizeObserver) new ResizeObserver(() => resize()).observe(canvas);
 
 // Collisions make a sound: harder hits are louder, bouncy things go "boing".
 physics.onImpact = (dv, A, B) => {
@@ -91,6 +93,7 @@ export let lastFrameTime = performance.now(), acc = 0;
 export function frame(now) {
   const dt = Math.min(0.1, (now - lastFrameTime) / 1000);
   lastFrameTime = now;
+  if (state.screen !== 'editor') { sound.hum(0); requestAnimationFrame(frame); return; } // nothing to draw on the start page
   state.time = now / 1000;
   if (state.mode === 'run' && !state.paused) {
     acc += dt * (state.slow ? 0.25 : 1);

@@ -1,71 +1,102 @@
+// The editor's controls: the tool bar and its flyouts, the top bar and View menu, the side panel (Stuff, Inspector),
+// the bar of actions for the selected thing, keyboard shortcuts, the parts picker and saving parts.
 import { toggleTree } from './tree.js';
-// Building the toolbar and buttons, keeping them in sync with the state, the inspector, keyboard shortcuts, files.
 import * as sound from './sound.js';
 import { LEVELS, levelIndex } from './levels.js';
-import { MATERIALS, TEMPLATES, gearRadius, gearTeethFor, nextColor, uid } from './scene.js';
-import { sanitizeScene } from './share.js';
-import { $, LIMITS, LIMIT_MSG, TOOLS, cam, canvas, commit, findBody, findJoint, findRocket, findWire, flash, groupOf, onUpdateUI, physics, redo, registerPartNames, removeBody, setScene, state, stop, togglePlay, transformPieces, undo, updateHint, updateUI } from './app.js';
-import { anyModalOpen, copyLink, saveCurrentWorld, showGallery, showShare } from './worlds.js';
+import { MATERIALS, gearRadius, gearTeethFor, nextColor, uid } from './scene.js';
+import { $, GROUPS, LIMITS, LIMIT_MSG, TOOLS, cam, canvas, commit, findBody, findJoint, findRocket, findWire, flash, groupOf, nav, onUpdateUI, physics, redo, registerPartNames, removeBody, state, stop, togglePlay, transformPieces, undo, updateHint, updateUI } from './app.js';
+import { anyModalOpen, copyLink, showShare } from './worlds.js';
 import { removeThing } from './input.js';
 import { toggleGraph, renderLearning } from './learn.js';
 import { MAX_MY_PARTS, PARTS, buildPart, bounds, copyPieces, deleteMyPart, loadMyParts, saveMyPart } from './parts.js';
-import { Physics, SENSOR_KINDS } from './physics.js';
-import { Camera, PX_PER_M, render } from './render.js';
-import { loadLevel, showLevels, updateBanner } from './challenges.js';
+import { SENSOR_KINDS } from './physics.js';
+import { loadLevel, updateBanner } from './challenges.js';
+import { cleanName, renameProject } from './projects.js';
+import { drawPieces } from './thumbs.js';
+import { icon } from './icons.js';
 
 // ---------------------------------------------------------------- UI building
-export function buildUI() {
-  const tb = $('toolbar');
-  for (const t of TOOLS) {
-    const b = document.createElement('button');
-    b.className = 'tool';
-    b.dataset.tool = t.id;
-    b.title = `${t.label} (${t.key.toUpperCase()})`;
-    b.innerHTML = `${t.icon}<span>${t.label}</span>`;
-    b.onclick = () => selectTool(t.id);
-    tb.appendChild(b);
-  }
+// What each material looks like in the Stuff panel, and what it does in a few words.
+const SWATCH = {
+  normal: ['#9aa5b1', 'The usual'], bouncy: ['#ff7a59', 'Springs back up'], ice: ['#7dd3fc', 'Slides on anything'],
+  heavy: ['#57534e', '6× as heavy'], light: ['#f9a8d4', 'Floats, blows away'], rubber: ['#455a64', 'Grippy and bouncy'],
+  sticky: ['#ffb300', 'Sticks where it hits'], glass: ['#bae6fd', 'Breaks on hard hits'], metal: ['#9e9e9e', 'Heavy; magnets pull it'],
+  magnet: ['#e53935', 'Pulls metal'],
+};
+export const toolById = (id) => TOOLS.find((t) => t.id === id);
+const lastTool = {};          // the tool last used in each group (shown on the group button)
+let openGroup = null;         // the group whose flyout is open
 
+// Put the line icons into every element that asks for one with data-icon.
+export function applyIcons(root = document) {
+  root.querySelectorAll('[data-icon]').forEach((el) => {
+    if (el.querySelector(':scope > .ic')) return;
+    el.insertAdjacentHTML('afterbegin', icon(el.dataset.icon));
+  });
+}
+
+export function buildUI() {
+  applyIcons();
+  // ---- left bar: groups of tools, each opening a small panel (flyout) of its tools
+  const tb = $('toolbar');
+  for (const g of GROUPS) {
+    if (g.id === 'shapes' || g.id === 'erase') tb.insertAdjacentHTML('beforeend', '<div class="tb-gap"></div>');
+    const b = document.createElement('button');
+    b.className = 'tool-group' + (g.tools.length > 1 ? ' has-more' : '');
+    b.dataset.group = g.id;
+    if (g.tools.length === 1) { b.dataset.tool = g.tools[0]; b.title = `${toolById(g.tools[0]).label} (${toolById(g.tools[0]).key.toUpperCase()})`; }
+    else b.title = g.label;
+    b.innerHTML = `${icon(toolById(g.tools[0]).ic)}<span class="lbl">${g.label}</span>`;
+    b.onclick = (e) => { e.stopPropagation(); groupClicked(g); };
+    tb.appendChild(b);
+    lastTool[g.id] = g.tools[0];
+    if (g.tools.length === 1) continue;
+    const fly = document.createElement('div');
+    fly.className = 'flyout';
+    fly.dataset.flyout = g.id;
+    fly.hidden = true;
+    fly.innerHTML = `<div class="fly-title">${g.label}</div>` + g.tools.map((id) => {
+      const t = toolById(id);
+      return `<button class="tool" data-tool="${id}" title="${t.label} (${t.key.toUpperCase()})">${icon(t.ic)}<span class="name">${t.label}</span><kbd>${t.key.toUpperCase()}</kbd><span class="desc">${t.desc}</span></button>`;
+    }).join('');
+    fly.onclick = (e) => { const id = e.target.closest('[data-tool]')?.dataset.tool; if (id) { selectTool(id); closeFlyout(); } };
+    document.body.appendChild(fly);
+  }
+  document.addEventListener('pointerdown', (e) => {
+    if (openGroup && !e.target.closest('.flyout') && !e.target.closest('.tool-group')) closeFlyout();
+    if (!$('view-menu').hidden && !e.target.closest('.menu-wrap')) closeViewMenu();
+  });
+  window.addEventListener('resize', () => { closeFlyout(); });
+
+  // ---- right panel: Stuff (materials) and the Inspector
   const ml = $('material-list');
   for (const [id, m] of Object.entries(MATERIALS)) {
     const b = document.createElement('button');
-    b.className = 'tool';
+    b.className = 'mat';
     b.dataset.material = id;
-    b.innerHTML = `${m.icon}<span>${m.label}</span>`;
-    b.onclick = () => {
-      state.material = id;
-      const targets = state.mode !== 'edit' ? [] : state.multi.size ? [...state.multi] : state.selectedId ? [state.selectedId] : [];
-      const change = targets.map(findBody).filter((b) => b && !SENSOR_KINDS.has(b.kind) && !['line', 'ground'].includes(b.kind));
-      if (change.length) {
-        commit(() => change.forEach((sb) => {
-          const b = findBody(sb.id), was = MATERIALS[b.material]?.color;
-          b.material = id;
-          if (m.color) b.color = m.color;                 // e.g. glass looks like glass
-          else if (was && b.color === was) b.color = nextColor();
-        }));
-      }
-      flash(`${m.icon} New shapes will be ${m.label.toLowerCase()}`);
-      updateUI();
-    };
+    const [sw, what] = SWATCH[id] || ['#ccc', ''];
+    b.innerHTML = `<span class="sw" style="background:${sw}"></span><span class="txt"><b>${m.label}</b><small>${what}</small></span>`;
+    b.title = `${m.label}: ${what}`;
+    b.onclick = () => pickMaterial(id);
     ml.appendChild(b);
   }
+  document.querySelectorAll('[data-panel]').forEach((b) => { b.onclick = () => setPanel(b.dataset.panel); });
+  $('panel-close').onclick = () => setPanel(null);
+  $('btn-panel').onclick = () => setPanel(state.panel ? null : 'stuff');
+  $('btn-stuff').onclick = () => setPanel(state.panel === 'stuff' ? null : 'stuff');
+  $('btn-tree').onclick = () => toggleTree();
 
-  const sel = $('sel-template');
-  for (const [id, t] of Object.entries(TEMPLATES)) {
-    const o = document.createElement('option');
-    o.value = id; o.textContent = `${t.icon} ${t.label}`;
-    sel.appendChild(o);
-  }
-  sel.onchange = () => {
-    if (!sel.value) return;
-    if (state.mode === 'run') stop();
-    state.selectedId = null;
-    setScene(TEMPLATES[sel.value].make());
-    cam.reset();
-    sel.value = '';
+  // ---- top bar
+  $('btn-view').onclick = (e) => { e.stopPropagation(); $('view-menu').hidden ? openViewMenu() : closeViewMenu(); };
+  $('project-name').onchange = () => {
+    const name = cleanName($('project-name').value);
+    state.projectName = name;
+    if (state.projectId) renameProject(state.projectId, name);
+    $('project-name').value = name;
+    $('project-name').blur();
   };
+  $('project-name').onkeydown = (e) => { if (e.key === 'Enter' || e.key === 'Escape') $('project-name').blur(); };
 
-  $('btn-levels').onclick = showLevels;
   $('btn-snap').onclick = () => {
     state.snap = !state.snap;
     try { localStorage.setItem('physix.snap', state.snap ? '1' : '0'); } catch { /* ignore */ }
@@ -73,12 +104,12 @@ export function buildUI() {
     updateUI();
   };
   $('parts-close').onclick = () => { $('parts').hidden = true; };
-  $('levels-close').onclick = () => { $('levels').hidden = true; };
   $('win-again').onclick = () => { stop(); };
   $('win-keep').onclick = () => { $('win').hidden = true; state.paused = false; updateUI(); };
+  $('win-all').onclick = () => { $('win').hidden = true; nav.home('challenges'); };
   $('win-next').onclick = () => {
     const i = levelIndex(state.scene.level);
-    if (i >= 0 && i + 1 < LEVELS.length) loadLevel(LEVELS[i + 1].id); else showLevels();
+    if (i >= 0 && i + 1 < LEVELS.length) loadLevel(LEVELS[i + 1].id); else { $('win').hidden = true; nav.home('challenges'); }
   };
 
   $('btn-play').onclick = togglePlay;
@@ -99,15 +130,8 @@ export function buildUI() {
   $('btn-sound').onclick = () => { sound.unlock(); sound.setMuted(!sound.isMuted()); if (sound.isMuted()) sound.hum(0); updateUI(); };
   $('btn-undo').onclick = undo;
   $('btn-redo').onclick = redo;
-  $('btn-gallery').onclick = showGallery;
   $('btn-share').onclick = () => { if (state.mode === 'run') stop(); showShare(state.scene); };
-  $('gallery-close').onclick = () => { $('gallery').hidden = true; };
   $('share-close').onclick = () => { $('share').hidden = true; };
-  $('world-save').onclick = saveCurrentWorld;
-  $('world-name').onkeydown = (e) => { if (e.key === 'Enter') saveCurrentWorld(); };
-  $('btn-export').onclick = saveFile;
-  $('btn-import').onclick = () => $('file-input').click();
-  $('file-input').onchange = openFile;
   $('share-copy').onclick = copyLink;
   $('share-native').onclick = () => navigator.share?.({ title: 'My Physix world', url: $('share-link').value }).catch(() => {});
 
@@ -115,6 +139,14 @@ export function buildUI() {
   $('btn-zoom-out').onclick = () => { state.returning = false; cam.zoomAt(0.8, ...centre()); };
   $('btn-zoom-home').onclick = () => { state.returning = false; cam.reset(); };
 
+  const ACT_ICONS = {
+    fixed: 'anchor', follow: 'video', hero: 'crown', graph: 'chart', gear: 'cog', pen: 'pen-line', rotl: 'rotate-ccw', rotr: 'rotate-cw',
+    color: 'palette', flip: 'flip', break: 'zap', 'do-start': 'play', 'do-stop': 'pause', 'do-flip': 'repeat',
+    'wind-left': 'arrow-left', 'wind-up': 'arrow-up', 'wind-down': 'arrow-down', 'wind-right': 'arrow-right',
+    copy: 'copy', ungroup: 'ungroup', group: 'group', align: 'align', savepart: 'bookmark', delete: 'trash',
+    'al-left': 'al-left', 'al-cx': 'al-cx', 'al-right': 'al-right', 'al-top': 'al-top', 'al-cy': 'al-cy', 'al-bottom': 'al-bottom', 'sp-x': 'sp-x', 'sp-y': 'sp-y',
+  };
+  $('inspector').querySelectorAll('button[data-act]').forEach((b) => b.insertAdjacentHTML('afterbegin', icon(ACT_ICONS[b.dataset.act])));
   $('inspector').onclick = (e) => {
     const act = e.target.closest('button')?.dataset.act;
     if (act && state.multi.size && state.tool === 'select') { multiAction(act); return; }
@@ -212,13 +244,65 @@ export function buildUI() {
   };
 }
 
+// ---------------------------------------------------------------- tool groups, menus, panel
+function groupClicked(g) {
+  closeViewMenu();
+  if (g.tools.length === 1) { closeFlyout(); selectTool(g.tools[0]); return; }
+  if (openGroup === g.id) { closeFlyout(); return; }
+  openFlyout(g.id);
+}
+export function openFlyout(gid) {
+  closeFlyout();
+  const btn = document.querySelector(`.tool-group[data-group="${gid}"]`), fly = document.querySelector(`.flyout[data-flyout="${gid}"]`);
+  if (!btn || !fly) return;
+  openGroup = gid;
+  fly.hidden = false;
+  btn.classList.add('open');
+  const r = btn.getBoundingClientRect(), h = fly.offsetHeight;
+  fly.style.left = `${r.right + 8}px`;
+  fly.style.top = `${Math.max(8, Math.min(r.top - 6, window.innerHeight - h - 8))}px`;
+}
+export function closeFlyout() {
+  openGroup = null;
+  document.querySelectorAll('.flyout').forEach((f) => { f.hidden = true; });
+  document.querySelectorAll('.tool-group.open').forEach((b) => b.classList.remove('open'));
+}
+function openViewMenu() { closeFlyout(); $('view-menu').hidden = false; $('btn-view').classList.add('open'); }
+export function closeViewMenu() { $('view-menu').hidden = true; $('btn-view').classList.remove('open'); }
+
+export function setPanel(which) {
+  state.panel = which;
+  try { localStorage.setItem('physix.panel', which || 'none'); } catch { /* ignore */ }
+  updateUI();
+}
+
+function pickMaterial(id) {
+  const m = MATERIALS[id];
+  state.material = id;
+  const targets = state.mode !== 'edit' ? [] : state.multi.size ? [...state.multi] : state.selectedId ? [state.selectedId] : [];
+  const change = targets.map(findBody).filter((b) => b && !b.locked && !SENSOR_KINDS.has(b.kind) && !['line', 'ground'].includes(b.kind));
+  if (change.length) {
+    commit(() => change.forEach((sb) => {
+      const b = findBody(sb.id), was = MATERIALS[b.material]?.color;
+      b.material = id;
+      if (m.color) b.color = m.color;                 // e.g. glass looks like glass
+      else if (was && b.color === was) b.color = nextColor();
+    }));
+    flash(`${m.icon} ${change.length > 1 ? `${change.length} things are` : 'Now it is'} ${m.label.toLowerCase()}`);
+  } else flash(`${m.icon} New shapes will be ${m.label.toLowerCase()}`);
+  updateUI();
+}
+
 export function centre() { return [canvas.clientWidth / 2, canvas.clientHeight / 2, canvas.clientWidth, canvas.clientHeight]; }
 
 export const isBlocked = (id) => (state.scene.blockedTools || []).includes(id);
 export function selectTool(id) {
   if (state.mode === 'run' && id !== 'hand') { flash('⏹ Press Stop first to build things'); return; }
   if (isBlocked(id)) { flash('🚫 Not in this challenge – try another way!'); return; }
-  if (id === 'parts') { showParts(); return; }
+  const g = GROUPS.find((x) => x.tools.includes(id));
+  if (g) lastTool[g.id] = id;
+  closeFlyout();
+  if (id === 'parts') { showParts(); updateUI(); return; }
   state.tool = id;
   state.glueFirst = null;
   state.wireFirst = null;
@@ -229,21 +313,55 @@ export function selectTool(id) {
 
 export function renderControls() {
   if (isBlocked(state.tool)) state.tool = 'hand';
-  document.querySelectorAll('[data-tool]').forEach((b) => {
+  const running = state.mode === 'run';
+  // tool bar: a group shows the tool in use (or the one used last) and lights up when one of its tools is picked
+  for (const g of GROUPS) {
+    const btn = document.querySelector(`.tool-group[data-group="${g.id}"]`);
+    if (!btn) continue;
+    const current = g.tools.includes(state.tool) ? state.tool : state.tool === 'parts' && g.tools.includes('parts') ? 'parts' : null;
+    const shown = toolById(current || lastTool[g.id]);
+    if (btn.dataset.shows !== shown.id) {
+      btn.dataset.shows = shown.id;
+      btn.querySelector('.ic').outerHTML = icon(shown.ic);
+      if (g.tools.length > 1) btn.title = `${g.label}: ${g.tools.map((t) => toolById(t).label).join(', ')}`;
+    }
+    btn.classList.toggle('active', !!current);
+    btn.classList.toggle('blocked', g.tools.every(isBlocked));
+  }
+  document.querySelectorAll('.flyout [data-tool]').forEach((b) => {
     b.classList.toggle('active', b.dataset.tool === state.tool);
     b.classList.toggle('blocked', isBlocked(b.dataset.tool));
   });
   document.querySelectorAll('[data-material]').forEach((b) => b.classList.toggle('active', b.dataset.material === state.material));
-  const running = state.mode === 'run';
   document.body.classList.toggle('running', running);
-  const play = $('btn-play');
-  play.textContent = running && !state.paused ? '⏸ Pause' : '▶ Play';
-  play.classList.toggle('running', running && !state.paused);
+  document.body.classList.toggle('level-on', !!state.scene.goalText);
+  const play = $('btn-play'), playing = running && !state.paused;
+  if (play.dataset.playing !== String(playing)) {
+    play.dataset.playing = String(playing);
+    play.innerHTML = `${icon(playing ? 'pause' : 'play')}<span>${playing ? 'Pause' : 'Play'}</span>`;
+  }
+  play.classList.toggle('running', playing);
   $('btn-stop').disabled = !running;
   $('btn-slow').classList.toggle('on', state.slow);
   $('btn-gravity').classList.toggle('on', !!state.scene.gravity);
   $('btn-undo').disabled = !state.undo.length;
   $('btn-redo').disabled = !state.redo.length;
+  // project name, or the challenge's title
+  const lvl = state.scene.level ? LEVELS[levelIndex(state.scene.level)] : null;
+  $('project-name').hidden = !!lvl;
+  $('challenge-name').hidden = !lvl;
+  if (lvl) $('challenge-name').innerHTML = `<span class="tag">Challenge</span><span class="t">${lvl.icon} ${lvl.title}</span>`;
+  else if (document.activeElement !== $('project-name')) $('project-name').value = state.projectName || 'New project';
+  // side panel
+  const panelOpen = !!state.panel && state.screen === 'editor';
+  $('panel').hidden = !panelOpen;
+  document.querySelectorAll('[data-panel]').forEach((b) => b.classList.toggle('on', b.dataset.panel === state.panel));
+  $('panel-stuff').hidden = state.panel !== 'stuff';
+  $('tree').hidden = state.panel !== 'inspector';
+  $('btn-panel').classList.toggle('on', panelOpen);
+  $('btn-stuff').classList.toggle('on', state.panel === 'stuff');
+  $('btn-tree').classList.toggle('on', state.panel === 'inspector');
+  $('btn-sound').classList.toggle('on', !sound.isMuted());
 
   const sel = state.selectedId && !running ? findBody(state.selectedId) : null;
   const selJ = state.selectedJointId && !running ? findJoint(state.selectedJointId) : null;
@@ -283,37 +401,14 @@ export function renderControls() {
   for (const [act, on] of Object.entries(onState)) insp.querySelector(`[data-act="${act}"]`).classList.toggle('on', !!on);
   updateBanner();
   $('btn-trails').classList.toggle('on', state.trailsOn);
-  $('btn-sound').textContent = sound.isMuted() ? '🔇' : '🔊';
   updateHint();
-}
-
-// ---------------------------------------------------------------- files
-export function saveFile() {
-  const blob = new Blob([JSON.stringify(state.scene, null, 2)], { type: 'application/json' });
-  const a = document.createElement('a');
-  a.href = URL.createObjectURL(blob);
-  a.download = 'my-world.physix.json';
-  a.click();
-  URL.revokeObjectURL(a.href);
-}
-export function openFile(e) {
-  const file = e.target.files[0];
-  e.target.value = '';
-  if (!file) return;
-  file.text().then((txt) => {
-    const s = sanitizeScene(JSON.parse(txt));
-    if (state.mode === 'run') stop();
-    state.selectedId = null;
-    setScene(s);
-    cam.reset();
-    $('gallery').hidden = true;
-    flash('📁 Opened!');
-  }).catch(() => flash('😕 That file is not a Physix world'));
 }
 
 // ---------------------------------------------------------------- keyboard
 window.addEventListener('keydown', (e) => {
   sound.unlock();
+  if (state.screen !== 'editor') return;
+  if (e.key === 'Escape' && (openGroup || !$('view-menu').hidden)) { closeFlyout(); closeViewMenu(); return; }
   if (e.key === 'Escape' && anyModalOpen()) { document.querySelectorAll('.modal').forEach((m) => { if (m.id !== 'win') m.hidden = true; }); return; }
   if (e.target.tagName === 'SELECT' || e.target.tagName === 'INPUT' || anyModalOpen()) return;
   const mod = e.ctrlKey || e.metaKey;
@@ -410,19 +505,7 @@ function drawPartThumb(id, canvas) {
   canvas.dataset.drawn = '1';
   drawPiecesThumb(buildPart(id, 0, 0), canvas);
 }
-function drawPiecesThumb(part, canvas) {
-  const world = { version: 1, gravity: true, bodies: part.bodies, joints: part.joints, thrusters: part.thrusters, wires: part.wires };
-  const ph = new Physics();
-  ph.build(world);
-  const bb = bounds(part.bodies);
-  const w = canvas.clientWidth || 150, h = canvas.clientHeight || 100;
-  const dpr = window.devicePixelRatio || 1;
-  canvas.width = Math.round(w * dpr); canvas.height = Math.round(h * dpr);
-  const cam = new Camera();
-  cam.x = (bb.x0 + bb.x1) / 2; cam.y = (bb.y0 + bb.y1) / 2;
-  cam.zoom = Math.min(w / (bb.x1 - bb.x0 + 1), h / (bb.y1 - bb.y0 + 1)) / PX_PER_M;
-  render(canvas.getContext('2d'), canvas, cam, ph, { mode: 'thumb', trails: new Map(), collected: new Set(), time: 0 });
-}
+const drawPiecesThumb = (part, canvas) => drawPieces(part, canvas);
 
 registerPartNames(PARTS);
 

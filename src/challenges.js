@@ -1,8 +1,7 @@
 // Challenges: stars, goals, winning, the levels menu and best scores.
 import * as sound from './sound.js';
 import { LEVELS, levelIndex } from './levels.js';
-import { emptyScene } from './scene.js';
-import { $, cam, flash, physics, setScene, state, stop, updateUI } from './app.js';
+import { $, flash, nav, openScene, physics, state, stop, updateUI } from './app.js';
 
 physics.onSensor = (sb, other) => {
   if (state.mode !== 'run' || !sb) return;
@@ -38,39 +37,18 @@ export function saveBest(id, stars) {
 }
 export const starRow = (got, total) => '⭐'.repeat(got) + '☆'.repeat(Math.max(0, total - got));
 
-export function showLevels() {
-  if (state.mode === 'run') stop();
+// How many challenges are done (any stars count) – for the start page.
+export function challengeProgress() {
   const best = loadBest();
-  const list = $('level-list');
-  list.innerHTML = '';
-  for (const lvl of LEVELS) {
-    const b = document.createElement('button');
-    b.className = 'level-card';
-    const got = best[lvl.id];
-    b.innerHTML = `<div class="icon">${lvl.icon}</div><div class="title">${lvl.title}</div>` +
-      `<div class="stars">${got == null ? 'New!' : got === 0 ? '✅ Done' : starRow(got, 3)}</div>`;
-    b.onclick = () => loadLevel(lvl.id);
-    list.appendChild(b);
-  }
-  const free = document.createElement('button');
-  free.className = 'level-card';
-  free.innerHTML = '<div class="icon">🎨</div><div class="title">Free play</div><div class="stars">Build anything</div>';
-  free.onclick = () => { $('levels').hidden = true; state.selectedId = null; setScene(emptyScene()); cam.reset(); };
-  list.appendChild(free);
-  $('levels').hidden = false;
+  return { done: LEVELS.filter((l) => best[l.id] != null).length, total: LEVELS.length };
 }
 
 export function loadLevel(id) {
-  if (state.mode === 'run') stop();
   const lvl = LEVELS[levelIndex(id)];
-  $('levels').hidden = true;
+  if (!lvl) return;
   $('win').hidden = true;
-  state.selectedId = null;
-  state.selectedJointId = null;
-  setScene(lvl.make());
-  cam.reset();
-  state.camHome = null;
-  flash(lvl.goalText);
+  openScene(lvl.make(), { name: lvl.title });
+  nav.editor();             // the goal is shown in the banner at the top
 }
 
 export function updateBanner() {

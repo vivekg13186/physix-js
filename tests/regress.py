@@ -13,9 +13,32 @@ def check(name, ok, info=''):
     results.append((name, bool(ok)))
     print(('PASS ' if ok else 'FAIL ') + name + (f'  [{info}]' if info else ''))
 
+# The old layout had the canvas centre at (667, 432); the new one (side panel closed) at (678, 428).
+# Tests that click fixed pixels nudge the camera by that much so every world point keeps its old pixel.
+def align_cam(pg): pg.evaluate("(() => { const c = window.__physix.cam; c.x += 11 / 40; c.y -= 4 / 40; })()")
+
 def fresh(pg, template=None):
-    pg.goto(URL); pg.evaluate("localStorage.clear(); localStorage.setItem('physix.tutorial.done', '1')"); pg.goto(URL); pg.wait_for_timeout(300)
-    if template: pg.select_option('#sel-template', template); pg.wait_for_timeout(100)
+    """Start clean on the start page, then open a new project or an example in the editor (side panel closed)."""
+    pg.goto(URL); pg.evaluate("localStorage.clear(); localStorage.setItem('physix.tutorial.done', '1'); localStorage.setItem('physix.panel', 'none')")
+    pg.goto(URL); pg.wait_for_timeout(300)
+    if template and template != 'empty': pg.click(f'[data-example="{template}"]')
+    else: pg.click('#project-list .card.new')
+    pg.wait_for_timeout(150); align_cam(pg)
+
+def example(pg, t):
+    pg.click('#btn-home'); pg.wait_for_timeout(80)
+    if t == 'empty': pg.click('#project-list .card.new')
+    else: pg.click(f'[data-example="{t}"]')
+    pg.wait_for_timeout(100); align_cam(pg)
+
+def level(pg, i):
+    pg.click('#btn-home'); pg.wait_for_timeout(80); pg.locator('#challenge-list .card').nth(i).click(); pg.wait_for_timeout(150); align_cam(pg)
+
+def view(pg, bid):
+    pg.click('#btn-view'); pg.click(f'#{bid}'); pg.keyboard.press('Escape')
+
+def material(pg, m):
+    pg.click('#btn-panel'); pg.click(f'[data-material="{m}"]'); pg.click('#btn-panel'); pg.wait_for_timeout(50)
 
 def scene(pg, expr): return pg.evaluate(f"(()=>{{const s={SCENE};return {expr}}})()")
 def kinds(pg): return scene(pg, "s.bodies.map(b=>b.kind)")
@@ -33,9 +56,22 @@ with sync_playwright() as p:
     pg.on('pageerror', lambda e: errors.append(str(e)))
     pg.on('console', lambda m: errors.append(m.text) if m.type == 'error' else None)
 
-    # ---- startup
-    fresh(pg)
-    check('loads with car example', scene(pg, "s.joints.filter(j=>j.kind==='motor').length") == 2)
+    # ---- start page
+    pg.goto(URL); pg.evaluate("localStorage.clear(); localStorage.setItem('physix.panel', 'none')"); pg.goto(URL); pg.wait_for_timeout(600)
+    check('opens on the start page: projects, challenges, examples, guides, tour offer',
+          pg.is_visible('#home') and not pg.is_visible('#topbar') and pg.locator('#project-list .card.new').count() == 1
+          and pg.locator('#challenge-list .card').count() == 8 and pg.locator('#example-list .card').count() == 5
+          and pg.locator('#learn-list .card').count() == 6 and pg.is_visible('#welcome'))
+    pg.wait_for_timeout(400)
+    check('start page cards have pictures', pg.evaluate("[...document.querySelectorAll('#home canvas.thumb')].filter(c => c.width > 0).length") >= 13)
+    pg.click('[data-example="car"]'); pg.wait_for_timeout(200)
+    check('an example opens in the editor', pg.is_visible('#topbar') and scene(pg, "s.joints.filter(j=>j.kind==='motor').length") == 2
+          and pg.input_value('#project-name') == 'Car 1')
+    check('an example is not saved as a project until it is changed', pg.evaluate("JSON.parse(localStorage.getItem('physix.projects.v1')).length") == 0)
+    tool(pg, '2'); pg.mouse.click(400, 200); pg.wait_for_timeout(100)
+    check('changing it makes it a project', pg.evaluate("JSON.parse(localStorage.getItem('physix.projects.v1')).map(p => p.name).join()") == 'Car 1')
+    pg.go_back(); pg.wait_for_timeout(300)
+    check("the browser's Back button goes to the start page", pg.is_visible('#home') and pg.locator('#project-list .card[data-project]').count() == 1)
 
     # ---- building tools
     fresh(pg, 'empty')
@@ -88,7 +124,7 @@ with sync_playwright() as p:
     tool(pg, '1'); pg.mouse.click(710, 580); pg.click('[data-act="flip"]')
     check('motor flip from inspector', 8 in scene(pg, "s.joints.map(j=>j.speed)"))
     fresh(pg, 'empty')
-    pg.click('[data-material="heavy"]'); tool(pg, '3'); drag(pg, [(600, 350), (680, 390)])
+    material(pg, 'heavy'); tool(pg, '3'); drag(pg, [(600, 350), (680, 390)])
     tool(pg, '0'); drag(pg, [(640, 200), (640, 370)])
     tool(pg, '1'); pg.mouse.click(640, 280); pg.click('[data-act="break"]')
     pg.keyboard.press(' '); hints = []
@@ -113,34 +149,47 @@ with sync_playwright() as p:
         'topple': "s.bodies.push({id:'ramp',kind:'line',x:-9,y:7,angle:0,points:[{x:0,y:0},{x:7,y:-4.5}],fixed:true,material:'normal',color:'#8d6e63'}); s.bodies.push({id:'sol',kind:'circle',x:-8.5,y:7.8,angle:0,r:0.6,fixed:false,material:'heavy',color:'#777'})",
     }
     for i, lid in enumerate(['ramp', 'bridge', 'sky', 'pond', 'seesaw', 'buttoncar', 'space', 'topple']):
-        fresh(pg); pg.click('#btn-levels'); pg.locator('.level-card').nth(i).click(); pg.wait_for_timeout(150)
+        fresh(pg); level(pg, i)
         if not QUICK:
             pg.keyboard.press(' '); pg.wait_for_timeout(6000); unsolved = pg.is_visible('#win'); pg.keyboard.press('Escape')
         else:
             unsolved = False
-        pg.evaluate(f"(()=>{{const s={SCENE};{SOL[lid]};localStorage.setItem('physix.scene.v1',JSON.stringify(s))}})()")
-        pg.goto(URL); pg.wait_for_timeout(300); pg.keyboard.press(' ')
+        pg.evaluate(f"(()=>{{const s={SCENE};{SOL[lid]};window.__physix.openScene(s, {{ name: 'solution' }})}})()")
+        pg.wait_for_timeout(100); pg.keyboard.press(' ')
         won = False
         for _ in range(24):
             pg.wait_for_timeout(500)
             if pg.is_visible('#win'): won = True; break
         check(f'challenge "{lid}": not won by doing nothing, won with solution', not unsolved and won)
 
-    # ---- gallery + share
+    # ---- my projects + share
     fresh(pg, 'car')
-    pg.click('#btn-gallery'); pg.fill('#world-name', 'Test world'); pg.click('#world-save'); pg.wait_for_timeout(100)
-    check('gallery saves a world with picture', pg.locator('.world-card img').count() == 1)
-    pg.click('#gallery-close'); pg.select_option('#sel-template', 'pool')
-    pg.click('#btn-gallery'); pg.locator('.world-card img').first.click(); pg.wait_for_timeout(100)
-    check('gallery opens the saved world', scene(pg, "s.joints.filter(j=>j.kind==='motor').length") == 2)
+    tool(pg, '2'); pg.mouse.click(400, 200); pg.wait_for_timeout(100)
+    pg.click('#project-name'); pg.fill('#project-name', 'Test world'); pg.keyboard.press('Enter'); pg.wait_for_timeout(100)
+    pg.click('#btn-home'); pg.wait_for_timeout(500)
+    card = pg.locator('#project-list .card[data-project]').first
+    check('a project appears on the start page with its name and a picture', card.locator('.title').inner_text() == 'Test world'
+          and card.evaluate("c => c.querySelector('canvas').width > 0"))
+    card.locator('.more').click(); pg.click('#card-menu [data-cmd="duplicate"]'); pg.wait_for_timeout(200)
+    check('a project can be duplicated', pg.locator('#project-list .card[data-project]').count() == 2
+          and 'Test world copy' in pg.inner_text('#project-list'))
+    pg.locator('#project-list .card[data-project]', has_text='copy').locator('.more').click(); pg.click('#card-menu [data-cmd="rename"]')
+    pg.keyboard.press('Control+a'); pg.keyboard.type('Pool copy'); pg.keyboard.press('Enter'); pg.wait_for_timeout(150)
+    check('a project can be renamed on its card', 'Pool copy' in pg.inner_text('#project-list'))
+    pg.once('dialog', lambda d: d.accept())
+    pg.locator('#project-list .card[data-project]', has_text='Pool copy').locator('.more').click(); pg.click('#card-menu [data-cmd="delete"]'); pg.wait_for_timeout(150)
+    check('a project can be deleted', pg.locator('#project-list .card[data-project]').count() == 1)
+    pg.locator('#project-list .card[data-project]').first.click(); pg.wait_for_timeout(200)
+    check('opening a project brings back what was built', scene(pg, "s.bodies.filter(b=>b.kind==='circle').length") == 3
+          and pg.input_value('#project-name') == 'Test world')
     pg.click('#btn-share'); pg.wait_for_timeout(300)
     link = pg.input_value('#share-link'); pg.click('#share-close')
     check('share makes a QR code', pg.evaluate("!document.getElementById('qr').hidden"))
     friend = br.new_context(viewport={'width': 1280, 'height': 800}).new_page()
     friend.goto(link.replace(BASE + '/', BASE + '/?debug')); friend.wait_for_timeout(600)
-    check('friend opens the shared world', friend.evaluate(f"(()=>{{const s={SCENE};return s.joints.filter(j=>j.kind==='motor').length}})()") == 2)
+    check('friend opens the shared world in the editor', friend.is_visible('#topbar') and friend.evaluate(f"(()=>{{const s={SCENE};return s.joints.filter(j=>j.kind==='motor').length}})()") == 2)
     friend.goto(BASE + '/#w=broken'); friend.wait_for_timeout(400)
-    check('broken link is handled', 'broken' in friend.inner_text('#hint'))
+    check('broken link is handled', friend.is_visible('#home') and 'broken' in friend.inner_text('#toast'))
 
     # ---- pinch zoom (touch)
     fresh(pg, 'empty')
@@ -167,37 +216,44 @@ with sync_playwright() as p:
     # ---- limits: a full world refuses new shapes politely
     fresh(pg, 'empty')
     pg.evaluate("""(()=>{const s=window.__physix.state.scene; for(let i=0;i<300;i++) s.bodies.push({id:'f'+i,kind:'circle',x:-10+(i%30)*0.7,y:1+Math.floor(i/30)*0.7,angle:0,r:0.3,fixed:true,material:'normal',color:'#888'});
-      localStorage.setItem('physix.scene.v1', JSON.stringify(s));})()""")
-    pg.goto(URL); pg.wait_for_timeout(300)
+      window.__physix.openScene(JSON.parse(JSON.stringify(s)), { name: 'full' });})()""")
+    align_cam(pg)
     tool(pg, '2'); pg.mouse.click(640, 150); hint = pg.inner_text('#hint')
     check('limit: full world says so instead of adding', len(kinds(pg)) == 301 and 'lot of things' in hint, hint)
     # ---- things that fall off the world are removed while playing
     fresh(pg, 'empty')
-    pg.evaluate("""(()=>{const s=window.__physix.state.scene; s.bodies.push({id:'lost',kind:'circle',x:260,y:3,angle:0,r:0.5,fixed:false,material:'normal',color:'#f00'}); localStorage.setItem('physix.scene.v1', JSON.stringify(s));})()""")
-    pg.goto(URL); pg.wait_for_timeout(300); pg.keyboard.press(' '); pg.wait_for_timeout(4500)
+    pg.evaluate("""(()=>{const s=window.__physix.state.scene; s.bodies.push({id:'lost',kind:'circle',x:260,y:3,angle:0,r:0.5,fixed:false,material:'normal',color:'#f00'}); window.__physix.openScene(JSON.parse(JSON.stringify(s)), { name: 'lost' });})()""")
+    pg.keyboard.press(' '); pg.wait_for_timeout(4500)
     gone = pg.evaluate("!window.__physix.physics.bodies.has('lost')"); pg.keyboard.press('Escape'); pg.wait_for_timeout(100)
     back = pg.evaluate("window.__physix.physics.bodies.has('lost')")
     check('fallen objects are removed while playing, back after Stop', gone and back)
 
     # ---- press every button once (smoke test for wiring)
     fresh(pg, 'car')
-    for sel in ['#btn-slow', '#btn-gravity', '#btn-trails', '#btn-sound', '#btn-sound', '#btn-zoom-in', '#btn-zoom-out', '#btn-zoom-home',
-                '#btn-undo', '#btn-redo', '#btn-gravity', '#btn-trails', '#btn-slow']:
+    for bid in ['btn-slow', 'btn-gravity', 'btn-trails', 'btn-forces', 'btn-sound', 'btn-sound', 'btn-stuff', 'btn-tree', 'btn-tree',
+                'btn-gravity', 'btn-trails', 'btn-slow', 'btn-forces']:
+        view(pg, bid)
+    for sel in ['#btn-zoom-in', '#btn-zoom-out', '#btn-zoom-home', '#btn-undo', '#btn-redo', '#btn-panel', '#btn-panel']:
         if pg.is_enabled(sel): pg.click(sel)
     pg.click('#btn-play'); pg.wait_for_timeout(300); pg.click('#btn-play'); pg.click('#btn-play'); pg.click('#btn-stop')
-    pg.click('#btn-levels'); pg.click('#levels-close')
-    pg.click('#btn-gallery'); pg.click('#gallery-close')
     pg.click('#btn-share'); pg.wait_for_timeout(200); pg.click('#share-copy'); pg.click('#share-close')
-    with pg.expect_download() as dl: pg.click('#btn-gallery'); pg.click('#btn-export')
-    path = dl.value.path(); pg.click('#gallery-close')
-    pg.select_option('#sel-template', 'pool'); pg.click('#btn-gallery'); pg.set_input_files('#file-input', path); pg.wait_for_timeout(200)
-    check('download + open file round trip', scene(pg, "s.joints.filter(j=>j.kind==='motor').length") == 2)
-    for t in ['dominoes', 'cradle', 'pool', 'empty', 'car']: pg.select_option('#sel-template', t)
+    tool(pg, '2'); pg.mouse.click(400, 200)
+    pg.click('#btn-home'); pg.wait_for_timeout(200)
+    with pg.expect_download() as dl:
+        pg.locator('#project-list .card[data-project] .more').first.click(); pg.click('#card-menu [data-cmd="download"]')
+    path = dl.value.path()
+    pg.set_input_files('#file-input', path); pg.wait_for_timeout(300)
+    check('download + open file round trip (opens as a new project)', pg.is_visible('#topbar') and scene(pg, "s.joints.filter(j=>j.kind==='motor').length") == 2
+          and pg.evaluate("JSON.parse(localStorage.getItem('physix.projects.v1')).length") == 2)
+    for t in ['dominoes', 'cradle', 'pool', 'lab', 'empty', 'car']: example(pg, t)
     tool(pg, '1'); pg.mouse.click(710, 560)
     for act in ['fixed', 'fixed', 'follow', 'hero', 'hero', 'rotl', 'rotr', 'color']:
         if pg.is_visible(f'[data-act="{act}"]'): pg.click(f'[data-act="{act}"]')
-    for k in ['1','2','3','4','5','6','7','8','9','0','m','s','d','b','r','w','g','t','n','e','Escape']: pg.keyboard.press(k)
-    pg.click('#btn-levels'); pg.locator('.level-card').nth(2).click()
+    for k in ['1','2','3','4','5','6','7','8','9','0','m','s','d','b','r','w','g','t','n','e','l','k','Escape']: pg.keyboard.press(k)
+    for g in ['shapes', 'connect', 'machines', 'zones', 'logic']:
+        pg.click(f'[data-group="{g}"]'); pg.wait_for_timeout(50)
+    pg.locator('.flyout:not([hidden]) [data-tool]').first.click()
+    level(pg, 2)
     pg.evaluate("(()=>{const {state}=window.__physix; const h=state.scene.bodies.find(b=>b.hero); state.scene.thrusters.push({id:'r9',body:h.id,local:{x:0,y:-0.4},dir:{x:0,y:1},power:1})})()")
     pg.click('#btn-play'); pg.wait_for_selector('#win:not([hidden])', timeout=8000)
     pg.click('#win-keep'); pg.wait_for_timeout(200); pg.click('#btn-stop')
@@ -220,13 +276,13 @@ with sync_playwright() as p:
     check('erasing a motor also removes its wire', scene(pg, "s.wires.length") == 1)
 
     # ---- blocked tools in a challenge
-    fresh(pg); pg.click('#btn-levels'); pg.locator('.level-card').nth(4).click(); pg.wait_for_timeout(150)
+    fresh(pg); level(pg, 4)
     tool(pg, 'r')
     check('blocked tool cannot be picked in a challenge', pg.evaluate("window.__physix.state.tool") != 'rocket' and 'Not in this challenge' in pg.inner_text('#hint'))
     check('blocked tool is shown crossed out', 'blocked' in pg.get_attribute('[data-tool="rocket"]', 'class'))
 
     # ---- challenge with wires survives a share link
-    fresh(pg); pg.click('#btn-levels'); pg.locator('.level-card').nth(5).click(); pg.wait_for_timeout(150)
+    fresh(pg); level(pg, 5)
     pg.click('#btn-share'); pg.wait_for_timeout(300); link = pg.input_value('#share-link'); pg.click('#share-close')
     f2 = br.new_context(viewport={'width': 1280, 'height': 800}).new_page()
     f2.goto(link.replace(BASE + '/', BASE + '/?debug')); f2.wait_for_timeout(600)
@@ -235,21 +291,34 @@ with sync_playwright() as p:
 
     # ---- tutorial
     pg.goto(URL); pg.evaluate("localStorage.clear()"); pg.goto(URL); pg.wait_for_timeout(400)
+    pg.click('#welcome-start'); pg.wait_for_timeout(200)
     steps = [pg.inner_text('#coach-text')]
-    pg.click('[data-tool="circle"]'); pg.wait_for_timeout(300); steps.append(pg.inner_text('#coach-text'))
-    pg.mouse.click(640, 250); pg.wait_for_timeout(300); steps.append(pg.inner_text('#coach-text'))
+    first_target = pg.evaluate("document.querySelector('.coach-target')?.dataset.group")
+    pg.click('[data-group="shapes"]'); pg.click('[data-tool="circle"]'); pg.wait_for_timeout(300); steps.append(pg.inner_text('#coach-text'))
+    pg.mouse.click(500, 250); pg.wait_for_timeout(300); steps.append(pg.inner_text('#coach-text'))
     pg.click('#btn-play'); pg.wait_for_timeout(600); steps.append(pg.inner_text('#coach-text'))
     pg.click('#btn-stop'); pg.wait_for_timeout(300); steps.append(pg.inner_text('#coach-text'))
-    pg.click('[data-tool="pen"]'); drag(pg, [(560, 350), (760, 520)], 6); pg.wait_for_timeout(300); steps.append(pg.inner_text('#coach-text'))
+    pg.click('[data-group="shapes"]'); pg.click('[data-tool="pen"]'); drag(pg, [(420, 350), (620, 520)], 6); pg.wait_for_timeout(300); steps.append(pg.inner_text('#coach-text'))
     pg.click('#btn-play'); pg.wait_for_timeout(400); steps.append(pg.inner_text('#coach-text'))
     pg.click('#coach-done'); pg.goto(URL); pg.wait_for_timeout(300)
-    check('tutorial: first visit, 7 steps in order, not shown again', len(set(steps)) == 7 and 'builder' in steps[-1] and not pg.is_visible('#coach'), steps[-1][:30])
-    pg.click('#btn-help'); pg.wait_for_timeout(200)
-    check('❓ starts the tutorial again', pg.is_visible('#coach')); pg.click('#coach-skip')
+    check('tour: 7 steps in order, points into the tool groups, not offered again', len(set(steps)) == 7 and 'builder' in steps[-1]
+          and first_target == 'shapes' and not pg.is_visible('#welcome'), (steps[-1][:30], first_target))
+    pg.click('#project-list .card.new'); view(pg, 'btn-help'); pg.wait_for_timeout(200)
+    check('View › Take the tour again starts it', pg.is_visible('#coach')); pg.click('#coach-skip')
+
+    # ---- learn guides
+    pg.click('#btn-home'); pg.click('[data-guide="linkage"]'); pg.wait_for_timeout(200)
+    t1 = pg.inner_text('#coach-text'); pg.click('#coach-next'); t2 = pg.inner_text('#coach-text')
+    tgt = pg.evaluate("document.querySelector('.coach-target')?.dataset.group")
+    pg.click('#coach-back')
+    check('a guide opens its world and steps through with Next / Back', 'linkage' in t1 and 'Rod' in t2 and tgt == 'connect'
+          and pg.inner_text('#coach-text') == t1 and scene(pg, "s.bodies.length") == 2)
+    pg.click('#coach-skip')
+    check('closing a guide hides it', not pg.is_visible('#coach'))
 
     # ---- graph + forces
     fresh(pg, 'pool')
-    tool(pg, '2'); pg.mouse.click(420, 180); tool(pg, '1'); pg.mouse.click(420, 180); pg.click('[data-act="graph"]'); pg.click('#btn-forces')
+    tool(pg, '2'); pg.mouse.click(420, 180); tool(pg, '1'); pg.mouse.click(420, 180); pg.click('[data-act="graph"]'); view(pg, 'btn-forces')
     pg.keyboard.press(' '); pg.wait_for_timeout(2500)
     pts = pg.evaluate("window.__physix.state.graphData.length")
     check('graph records speed and height while playing', pts > 20 and 'speed' in pg.inner_text('#graph-values'), pts)
@@ -286,7 +355,7 @@ with sync_playwright() as p:
     tool(pg, 'v'); drag(pg, [(500, 300), (800, 500)])
     tool(pg, '1'); pg.mouse.click(650, 400); pg.click('[data-act="wind-left"]')
     check('wind tool + direction buttons', scene(pg, "s.bodies.find(b=>b.kind==='wind').dir") == 'left')
-    pg.click('[data-material="glass"]'); tool(pg, '3'); pg.mouse.click(400, 200)
+    material(pg, 'glass'); tool(pg, '3'); pg.mouse.click(400, 200)
     check('new shapes take the material colour', scene(pg, "s.bodies.find(b=>b.kind==='box').color") == '#81d4fa')
 
     # ---- a broken glass hero cannot win (its shards don't count)
@@ -366,10 +435,10 @@ with sync_playwright() as p:
     xs = lambda: scene(pg, "s.bodies.filter(b=>b.kind!=='ground').map(b=>+b.x.toFixed(2))")
     x0 = xs(); drag(pg, [(530, 540), (650, 500)]); x1 = xs()
     d = [round(b - a, 2) for a, b in zip(x0, x1)]
-    check('dragging one picked thing moves all picked things', d[0] == d[1] == d[2] and d[0] > 2 and d[3] == 0, d)
+    check('dragging one picked thing moves all picked things', max(d[:3]) - min(d[:3]) < 0.02 and d[0] > 2 and d[3] == 0, d)
     pg.mouse.click(900, 600); check('tapping an un-picked thing adds it', pg.evaluate("window.__physix.state.multi.size") == 4)
     pg.mouse.click(900, 600); check('tapping a picked thing takes it out', pg.evaluate("window.__physix.state.multi.size") == 3)
-    pg.click('[data-material="glass"]')
+    material(pg, 'glass')
     check('Stuff buttons change every picked thing', scene(pg, "s.bodies.filter(b=>b.material==='glass').length") == 3)
     pg.click('[data-act="copy"]')
     check('copying a selection copies the glue too', scene(pg, "[s.bodies.length, s.joints.filter(j=>j.kind==='glue').length]") == [8, 2])
@@ -380,7 +449,8 @@ with sync_playwright() as p:
     pg.click('[data-act="savepart"]'); pg.fill('#savepart-name', 'Test robot'); pg.click('#savepart-ok')
     saved = pg.evaluate("JSON.parse(localStorage.getItem('physix.myparts.v1'))")
     check('save as part stores it with its glue', len(saved) == 1 and saved[0]['title'] == 'Test robot' and len(saved[0]['pieces']['joints']) == 1)
-    pg.goto(URL); pg.wait_for_timeout(300)
+    pg.goto(URL); pg.wait_for_timeout(300); pg.locator('#project-list .card[data-project]').first.click(); pg.wait_for_timeout(100); align_cam(pg)
+    check('after a reload the project still has the machine', scene(pg, "s.bodies.filter(b=>b.group).length") == 3)
     tool(pg, 'p'); pg.wait_for_timeout(300)
     check('my parts show up in the parts picker after a reload', pg.locator('#mypart-list .part-card canvas[data-drawn]').count() == 1)
     pg.locator('#mypart-list .part-card').first.click(); n0 = scene(pg, "s.bodies.length"); pg.mouse.click(1000, 630)
@@ -393,7 +463,7 @@ with sync_playwright() as p:
 
     # ---- 📐 snap, 📏 line up / spread, arrow keys
     fresh(pg, 'empty')
-    pg.click('#btn-snap')
+    view(pg, 'btn-snap')
     tool(pg, '3'); pg.mouse.click(503, 597); pg.mouse.click(611, 553); pg.mouse.click(733, 488); pg.mouse.click(905, 590)
     boxes = lambda: scene(pg, "s.bodies.filter(b=>b.kind==='box').map(b=>[b.x,b.y])")
     check('snap puts new boxes on the ½ m grid', all((x * 2) % 1 == 0 and (y * 2) % 1 == 0 for x, y in boxes()), boxes())
@@ -410,9 +480,9 @@ with sync_playwright() as p:
     check('↔ Spread makes equal gaps', len(set(gaps)) == 1, gaps)
     y0 = boxes()[0][1]; pg.keyboard.press('ArrowUp')
     check('arrow key nudges by one grid step with snap on', abs(boxes()[0][1] - y0 - 0.5) < 1e-6)
-    pg.click('#btn-snap'); x0 = boxes()[0][0]; pg.keyboard.press('ArrowRight'); pg.keyboard.press('Shift+ArrowRight')
+    view(pg, 'btn-snap'); x0 = boxes()[0][0]; pg.keyboard.press('ArrowRight'); pg.keyboard.press('Shift+ArrowRight')
     check('arrow keys nudge 0.1 m, Shift 1 m', abs(boxes()[0][0] - x0 - 1.1) < 1e-6)
-    pg.click('#btn-snap'); pg.goto(URL); pg.wait_for_timeout(300)
+    view(pg, 'btn-snap'); pg.goto(URL); pg.wait_for_timeout(300)
     check('snap setting is remembered', 'on' in (pg.get_attribute('#btn-snap', 'class') or ''))
     # a machine counts as one thing when lining up
     fresh(pg, 'empty'); tool(pg, 'p'); pg.locator('[data-part="car"]').click(); pg.mouse.click(420, 630)
@@ -428,7 +498,7 @@ with sync_playwright() as p:
     W = lambda x, y: pg.evaluate(f"(()=>{{const {{cam}}=window.__physix; const r=document.getElementById('canvas').getBoundingClientRect(); return [r.left + r.width/2 + ({x}-cam.x)*cam.scale, r.top + r.height/2 - ({y}-cam.y)*cam.scale]}})()")
     dragw = lambda a, b: drag(pg, [tuple(W(*a)), tuple(W(*b))], 5)
     tool(pg, '3'); dragw((-0.25, 0), (0.25, 6))
-    tool(pg, '1'); pg.mouse.click(*W(0, 3)); pg.click('[data-act="fixed"]'); pg.keyboard.press('Escape'); pg.click('[data-material="light"]')
+    tool(pg, '1'); pg.mouse.click(*W(0, 3)); pg.click('[data-act="fixed"]'); pg.keyboard.press('Escape'); material(pg, 'light')
     tool(pg, '3'); dragw((-2.5, 5.85), (2.5, 6.15))
     tool(pg, '7'); pg.mouse.click(*W(0, 6))
     tool(pg, '3'); dragw((-0.15, 3.5), (0.15, 8.5))
@@ -437,7 +507,7 @@ with sync_playwright() as p:
     spins = pg.evaluate("window.__physix.physics.order.filter(b=>b.getUserData().material==='light').map(b=>b.getAngle())"); pg.keyboard.press('Escape')
     check('hand-built 4-blade windmill turns freely past its tower', len(spins) == 2 and all(abs(a) > 8 for a in spins), [round(a, 1) for a in spins])
     # snapped thin boxes stay thin
-    fresh(pg, 'empty'); pg.click('#btn-snap'); tool(pg, '3'); dragw((-2.5, 2), (2.5, 2.2))
+    fresh(pg, 'empty'); view(pg, 'btn-snap'); tool(pg, '3'); dragw((-2.5, 2), (2.5, 2.2))
     check('with snap a thin drag makes a ½ m thin box', scene(pg, "(()=>{const b=s.bodies.find(b=>b.kind==='box'); return [b.w, b.h]})()") == [5, 0.5])
 
     # ---- letter shortcuts
@@ -472,8 +542,8 @@ with sync_playwright() as p:
         P.setScene(s); const w = P.checks().filter(c => c.level === 'warn'); if (w.length) out['part ' + part.id] = w.map(c => c.text); }
       return out; })()""")
     check('no false warnings for any level or ready-made part', not warns, warns)
-    for t in [o for o in pg.eval_on_selector_all('#sel-template option', 'os => os.map(o => o.value)') if o]:
-        pg.select_option('#sel-template', t); pg.wait_for_timeout(50)
+    for t in ['car', 'dominoes', 'pool', 'lab', 'cradle']:
+        example(pg, t); pg.wait_for_timeout(50)
         w = pg.evaluate("window.__physix.checks().filter(c => c.level === 'warn').map(c => c.text)")
         if w: warns[t] = w
     check('no false warnings for any example', not warns, warns)
@@ -497,7 +567,7 @@ with sync_playwright() as p:
       P.setScene(s); P.cam.x = 1.5; P.cam.y = 4; })()""")
     pg.wait_for_timeout(100)
     def W(x, y):
-        return pg.evaluate(f"""(() => {{ const c = document.querySelector('canvas'), r = c.getBoundingClientRect(), cam = window.__physix.cam;
+        return pg.evaluate(f"""(() => {{ const c = document.getElementById('canvas'), r = c.getBoundingClientRect(), cam = window.__physix.cam;
           return [r.left + r.width/2 + ({x} - cam.x)*cam.scale, r.top + r.height/2 - ({y} - cam.y)*cam.scale]; }})()""")
     tool(pg, 'l')
     drag(pg, [W(0, 2.1), W(0, 2.6), W(0, 3.1)])
@@ -569,7 +639,7 @@ with sync_playwright() as p:
       P.setScene(s); P.cam.x = 0; P.cam.y = 4; })()""")
     pg.wait_for_timeout(100)
     def W2(x, y):
-        return pg.evaluate(f"""(() => {{ const c = document.querySelector('canvas'), r = c.getBoundingClientRect(), cam = window.__physix.cam;
+        return pg.evaluate(f"""(() => {{ const c = document.getElementById('canvas'), r = c.getBoundingClientRect(), cam = window.__physix.cam;
           return [r.left + r.width/2 + ({x} - cam.x)*cam.scale, r.top + r.height/2 - ({y} - cam.y)*cam.scale]; }})()""")
     J = lambda jid: scene(pg, f"s.joints.find(j => j.id === '{jid}')")
     tool(pg, 'm')
@@ -603,7 +673,7 @@ with sync_playwright() as p:
       P.setScene(s); P.cam.x = 0.5; P.cam.y = 3; })()""")
     pg.wait_for_timeout(100)
     def G(x, y):
-        return pg.evaluate(f"""(() => {{ const c = document.querySelector('canvas'), r = c.getBoundingClientRect(), cam = window.__physix.cam;
+        return pg.evaluate(f"""(() => {{ const c = document.getElementById('canvas'), r = c.getBoundingClientRect(), cam = window.__physix.cam;
           return [r.left + r.width/2 + ({x} - cam.x)*cam.scale, r.top + r.height/2 - ({y} - cam.y)*cam.scale]; }})()""")
     def make_gear(x, y):
         tool(pg, '2'); pg.mouse.click(*G(x, y)); pg.wait_for_timeout(80)

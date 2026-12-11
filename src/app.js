@@ -2,13 +2,13 @@
 import * as sound from './sound.js';
 import { Physics } from './physics.js';
 import { Camera } from './render.js';
-import { TEMPLATES, clone } from './scene.js';
+import { clone, emptyScene } from './scene.js';
+import { createProject, nextProjectName, rememberLast, saveProjectScene } from './projects.js';
 import { findPart } from './parts.js';
 
 // ---------------------------------------------------------------- state
-export const STORAGE_KEY = 'physix.scene.v1';
-// true the very first time someone opens Physix in this browser (nothing saved yet)
-export const firstVisit = (() => { try { return !localStorage.getItem(STORAGE_KEY); } catch { return false; } })();
+// Where you are: the start page or the editor. `nav` is filled in by home.js (keeps this file free of UI imports).
+export const nav = { home: () => {}, editor: () => {} };
 export const STEP = 1 / 60;
 export const MAX_STEPS_PER_FRAME = 4;  // if a frame was slow, don't try to catch up forever (that makes it slower)
 // Limits keep the app fast on tablets: beyond these, kids get a friendly message instead of a frozen screen.
@@ -25,33 +25,50 @@ export function roomFor(kind) {
   return false;
 }
 
+// Tools are shown in groups on the left bar (a group with one tool is a plain button).
+export const GROUPS = [
+  { id: 'move', label: 'Move', tools: ['hand'] },
+  { id: 'select', label: 'Select', tools: ['select'] },
+  { id: 'shapes', label: 'Shapes', tools: ['circle', 'box', 'draw', 'pen'] },
+  { id: 'connect', label: 'Connect', tools: ['hinge', 'motor', 'glue', 'spring', 'rope', 'rod'] },
+  { id: 'machines', label: 'Machines', tools: ['parts', 'rocket', 'marker'] },
+  { id: 'zones', label: 'Zones', tools: ['water', 'wind', 'goal', 'star'] },
+  { id: 'logic', label: 'Logic', tools: ['button', 'wire'] },
+  { id: 'erase', label: 'Erase', tools: ['eraser'] },
+];
+
 export const TOOLS = [
-  { id: 'hand',   icon: '✋', label: 'Move',   key: 'm', alt: '1', hint: 'Drag shapes to move them · tap one to change or resize it', runHint: 'Grab things and throw them!' },
-  { id: 'select', icon: '⬚', label: 'Select', key: 's', alt: 'q', hint: 'Drag a box around things to pick them all · tap to add or remove one' },
-  { id: 'parts',  icon: '🧩', label: 'Parts',  key: 'p', hint: 'Pick a ready-made machine to drop in' },
-  { id: 'circle', icon: '⚽', label: 'Ball',   key: '2', hint: 'Tap for a ball, or drag to make it bigger' },
-  { id: 'box',    icon: '📦', label: 'Box',    key: 'b', alt: '3', hint: 'Tap for a box, or drag to draw one' },
-  { id: 'draw',   icon: '🖍️', label: 'Draw',   key: 'd', alt: '4', hint: 'Draw any shape with your finger – it will fall and roll!' },
-  { id: 'pen',    icon: '🛝', label: 'Ramp',   key: '5', hint: 'Draw a ramp, a slide or a bowl (it stays put)' },
-  { id: 'rod',    icon: '🦴', label: 'Rod',    key: 'l', hint: 'Drag to make a rod. Its ends pin onto whatever they touch – join rods end to end to build a linkage' },
-  { id: 'marker', icon: '✏️', label: 'Pen',    key: 'k', hint: 'Tap a shape where the pen should go – press ▶ Play and it draws the path of that spot. Tap the pen again to take it off' },
-  { id: 'hinge',  icon: '📍', label: 'Pin',    key: '6', hint: 'Tap a shape to pin it – it can still spin around the pin' },
-  { id: 'motor',  icon: '⚙️', label: 'Motor',  key: '7', hint: 'Tap a wheel to make it spin by itself · tap a motor to flip it' },
-  { id: 'glue',   icon: '🧴', label: 'Glue',   key: '8', hint: 'Tap one shape, then the other, to glue them together' },
-  { id: 'spring', icon: '🌀', label: 'Spring', key: '9', hint: 'Drag from one thing to another for a boingy spring' },
-  { id: 'rope',   icon: '🪢', label: 'Rope',   key: '0', hint: 'Drag from one thing to another to tie a rope' },
-  { id: 'rocket', icon: '🚀', label: 'Rocket', key: 'r', hint: 'Drag on a shape in the direction it should fly (tap = up)' },
-  { id: 'water',  icon: '💧', label: 'Water',  key: 'w', hint: 'Drag to fill a pool of water – light things float!' },
-  { id: 'wind',   icon: '🌬️', label: 'Wind',   key: 'v', hint: 'Drag to make a windy area – tap it with ✋ to change the direction' },
-  { id: 'goal',   icon: '🎯', label: 'Goal',   key: 'g', hint: 'Drag to make a goal. Bring the 👑 hero (or anything) into it to win' },
-  { id: 'star',   icon: '⭐', label: 'Star',   key: 't', hint: 'Tap to place a star to collect' },
-  { id: 'button', icon: '🔘', label: 'Button', key: 'n', hint: 'Tap to place a button. Then use 🔌 Wire to connect it to a motor or rocket' },
-  { id: 'wire',   icon: '🔌', label: 'Wire',   key: 'x', hint: 'Tap a 🔘 button, then a ⚙️ motor or 🚀 rocket – the button will control it' },
-  { id: 'eraser', icon: '🧽', label: 'Erase',  key: 'e', hint: 'Tap or swipe over things to erase them' },
+  { id: 'hand',   icon: '✋', label: 'Move', ic: 'hand', desc: 'Move things, tap to change them',   key: 'm', alt: '1', hint: 'Drag shapes to move them · tap one to change or resize it', runHint: 'Grab things and throw them!' },
+  { id: 'select', icon: '⬚', label: 'Select', ic: 'select', desc: 'Pick several things at once', key: 's', alt: 'q', hint: 'Drag a box around things to pick them all · tap to add or remove one' },
+  { id: 'parts',  icon: '🧩', label: 'Parts', ic: 'puzzle', desc: 'Ready-made machines: car, gears, walker…',  key: 'p', hint: 'Pick a ready-made machine to drop in' },
+  { id: 'circle', icon: '⚽', label: 'Ball', ic: 'circle', desc: 'Tap for a ball, drag for a bigger one',   key: '2', hint: 'Tap for a ball, or drag to make it bigger' },
+  { id: 'box',    icon: '📦', label: 'Box', ic: 'square', desc: 'Tap for a box, drag to draw one',    key: 'b', alt: '3', hint: 'Tap for a box, or drag to draw one' },
+  { id: 'draw',   icon: '🖍️', label: 'Draw', ic: 'brush', desc: 'Any shape you draw falls and rolls',   key: 'd', alt: '4', hint: 'Draw any shape with your finger – it will fall and roll!' },
+  { id: 'pen',    icon: '🛝', label: 'Ramp', ic: 'ramp', desc: 'A fixed line: ramps, slides, bowls',   key: '5', hint: 'Draw a ramp, a slide or a bowl (it stays put)' },
+  { id: 'rod',    icon: '🦴', label: 'Rod', ic: 'rod', desc: 'A bar with pin holes – build linkages',    key: 'l', hint: 'Drag to make a rod. Its ends pin onto whatever they touch – join rods end to end to build a linkage' },
+  { id: 'marker', icon: '✏️', label: 'Pen', ic: 'pen-line', desc: 'Draws the path of a spot while playing',    key: 'k', hint: 'Tap a shape where the pen should go – press ▶ Play and it draws the path of that spot. Tap the pen again to take it off' },
+  { id: 'hinge',  icon: '📍', label: 'Pin', ic: 'pin', desc: 'Pins a shape – it can still turn',    key: '6', hint: 'Tap a shape to pin it – it can still spin around the pin' },
+  { id: 'motor',  icon: '⚙️', label: 'Motor', ic: 'motor', desc: 'A pin that turns by itself',  key: '7', hint: 'Tap a wheel to make it spin by itself · tap a motor to flip it' },
+  { id: 'glue',   icon: '🧴', label: 'Glue', ic: 'link', desc: 'Sticks two shapes into one piece',   key: '8', hint: 'Tap one shape, then the other, to glue them together' },
+  { id: 'spring', icon: '🌀', label: 'Spring', ic: 'spring', desc: 'A boingy spring between two things', key: '9', hint: 'Drag from one thing to another for a boingy spring' },
+  { id: 'rope',   icon: '🪢', label: 'Rope', ic: 'rope', desc: 'Ties two things together',   key: '0', hint: 'Drag from one thing to another to tie a rope' },
+  { id: 'rocket', icon: '🚀', label: 'Rocket', ic: 'rocket', desc: 'Pushes a shape in one direction', key: 'r', hint: 'Drag on a shape in the direction it should fly (tap = up)' },
+  { id: 'water',  icon: '💧', label: 'Water', ic: 'waves', desc: 'A pool – light things float',  key: 'w', hint: 'Drag to fill a pool of water – light things float!' },
+  { id: 'wind',   icon: '🌬️', label: 'Wind', ic: 'wind', desc: 'An area where the wind blows',   key: 'v', hint: 'Drag to make a windy area – tap it with ✋ to change the direction' },
+  { id: 'goal',   icon: '🎯', label: 'Goal', ic: 'flag', desc: 'Bring the hero here to win',   key: 'g', hint: 'Drag to make a goal. Bring the 👑 hero (or anything) into it to win' },
+  { id: 'star',   icon: '⭐', label: 'Star', ic: 'star', desc: 'A bonus star to collect',   key: 't', hint: 'Tap to place a star to collect' },
+  { id: 'button', icon: '🔘', label: 'Button', ic: 'circle-dot', desc: 'When something touches it…', key: 'n', hint: 'Tap to place a button. Then use 🔌 Wire to connect it to a motor or rocket' },
+  { id: 'wire',   icon: '🔌', label: 'Wire', ic: 'cable', desc: '…it starts, stops or flips a motor or rocket',   key: 'x', hint: 'Tap a 🔘 button, then a ⚙️ motor or 🚀 rocket – the button will control it' },
+  { id: 'eraser', icon: '🧽', label: 'Erase', ic: 'eraser', desc: 'Tap or swipe to delete',  key: 'e', hint: 'Tap or swipe over things to erase them' },
 ];
 
 export const state = {
-  scene: loadSaved() || TEMPLATES.car.make(),
+  scene: emptyScene(),
+  screen: 'home',        // 'home' (start page) | 'editor'
+  projectId: null,       // the project being edited (null = not saved yet, or a challenge)
+  projectName: '',       // its name (shown in the top bar)
+  // right-hand panel: 'stuff' | 'inspector' | null (closed); remembered, open by default on wide screens
+  panel: (() => { try { const v = localStorage.getItem('physix.panel'); if (v) return v === 'none' ? null : v; } catch { /* ignore */ } return window.innerWidth > 1100 ? 'stuff' : null; })(),
   mode: 'edit',          // 'edit' | 'run'
   paused: false,
   slow: false,
@@ -93,14 +110,37 @@ export const $ = (id) => document.getElementById(id);
 // ---------------------------------------------------------------- scene changes
 export function rebuild() { physics.build(state.scene); }
 
+// Autosave: the project being edited is saved after every change. A world opened from an example or a
+// link becomes a project the first time it is changed. Challenges are not projects (only stars are kept).
+let warnedFull = false;
 export function save() {
-  try { localStorage.setItem(STORAGE_KEY, JSON.stringify(state.scene)); } catch { /* storage unavailable */ }
-}
-export function loadSaved() {
+  if (state.screen !== 'editor' || state.scene.level) return;
   try {
-    const s = JSON.parse(localStorage.getItem(STORAGE_KEY));
-    return s && Array.isArray(s.bodies) ? s : null;
-  } catch { return null; }
+    if (!state.projectId) {
+      state.projectName = state.projectName || nextProjectName();
+      state.projectId = createProject(state.projectName, state.scene);
+    } else saveProjectScene(state.projectId, state.scene);
+    warnedFull = false;
+  } catch {
+    if (!warnedFull) flash('😕 No room left to save – delete an old project on the start page');
+    warnedFull = true;
+  }
+}
+
+// Open a world in the editor without counting it as a change (so it isn't saved until you change it).
+export function openScene(scene, { projectId = null, name = '' } = {}) {
+  if (state.mode === 'run') stop();
+  state.scene = clone(scene);
+  state.projectId = projectId;
+  state.projectName = name;
+  if (projectId) rememberLast(projectId);
+  state.undo = []; state.redo = [];
+  state.selectedId = null; state.selectedJointId = null; state.multi.clear();
+  state.glueFirst = null; state.wireFirst = null; state.partId = null; state.tool = 'hand';
+  state.graphId = null; state.treePick = null; state.camHome = null;
+  cam.reset();
+  rebuild();
+  updateUI();
 }
 
 // Every edit goes through here so undo/redo + autosave just work.
@@ -219,9 +259,19 @@ export function stop() {
 // ---------------------------------------------------------------- hint bubble
 export let flashTimer = 0;
 export function flash(msg) {
+  if (state.screen === 'home') { toast(msg); return; }
   $('hint').textContent = msg;
   clearTimeout(flashTimer);
   flashTimer = setTimeout(updateHint, 2200);
+}
+let toastTimer = 0;
+function toast(msg) {
+  let t = $('toast');
+  if (!t) { t = document.createElement('div'); t.id = 'toast'; document.body.appendChild(t); }
+  t.textContent = msg;
+  t.hidden = false;
+  clearTimeout(toastTimer);
+  toastTimer = setTimeout(() => { t.hidden = true; }, 3500);
 }
 export function updateHint() {
   const t = TOOLS.find((x) => x.id === state.tool);

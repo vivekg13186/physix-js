@@ -22,17 +22,14 @@ let lastChecks = [];
 
 // ---------------------------------------------------------------- open / close
 export function toggleTree(force) {
-  const open = force ?? $('tree').hidden;
-  $('tree').hidden = !open;
-  document.body.classList.toggle('tree-open', open);
-  $('btn-tree').classList.toggle('on', open);
-  if (open) refresh();
+  const open = force ?? state.panel !== 'inspector';
+  state.panel = open ? 'inspector' : null;
+  try { localStorage.setItem('physix.panel', state.panel || 'none'); } catch { /* ignore */ }
+  updateUI();
 }
-const isOpen = () => !$('tree').hidden;
+const isOpen = () => state.panel === 'inspector' && state.screen === 'editor';
 
 export function setupTree() {
-  $('btn-tree').onclick = () => toggleTree();
-  $('tree-close').onclick = () => toggleTree(false);
   $('tree').querySelectorAll('[data-tab]').forEach((b) => { b.onclick = () => { tab = b.dataset.tab; refresh(); }; });
   $('tree-search').oninput = () => renderBody();
   onUpdateUI(() => { if (isOpen()) refresh(); });

@@ -1,6 +1,6 @@
 # ⚛️ Physix
 
-A simple, kid-friendly 2D physics playground in the spirit of Algodoo.
+A 2D physics playground in the spirit of Algodoo, for curious kids (about 10–14) and anyone who likes building machines.
 Build something, press **Play**, and watch it go. Press **Stop** and your build comes back exactly as it was.
 
 Built with [Planck.js](https://piqnt.com/planck.js/) (a JavaScript port of Box2D) and Vite.
@@ -13,6 +13,29 @@ npm run dev
 ```
 
 Then open the address Vite prints (usually http://localhost:5173).
+
+## Two screens
+
+**The start page** has everything you can open:
+- **My projects** – every world you build is a project that **saves itself** while you build (no Save button).
+  Each card shows a picture; its ⋯ menu can Rename, Duplicate, Share, Download as a file and Delete.
+  **New project** starts an empty world, and **Open file** (top right) opens a downloaded `.physix.json` as a new project.
+- **Challenges** – eight levels with your best stars and how many you've done.
+- **Start from an example** – Car, Dominoes, Pool, Lab, Swing balls. An example only becomes a project once you change it.
+- **Learn** – short guides that open a world to practise in and walk you through it step by step (Back / Next):
+  the basics (the tour), building a linkage, gears, buttons and wires, making your own challenge, floating and sinking.
+
+The first time, the start page offers the two-minute **tour**. Old "My worlds" saves are turned into projects automatically.
+
+**The editor** is laid out so the world gets the room:
+- **Top bar:** 🏠 back to the start page, the project's name (click to rename), Undo / Redo, **Play** / **Stop**,
+  **View** (switches), **Share**, and the side-panel button. The browser's Back button also goes to the start page.
+- **Left bar:** tools in groups – Move, Select, **Shapes**, **Connect**, **Machines**, **Zones**, **Logic**, Erase.
+  A group opens a small panel listing its tools with what they do and their key. The group's button shows the tool in use.
+- **Side panel (right):** **Stuff** (what things are made of) and the **Inspector**. It sits beside the world on wide screens,
+  floats over it on tablets and slides up from the bottom on phones.
+- **View menu:** slow motion, motion trails, show forces, gravity, snap to grid, sound, the panels, and the tour.
+- A bar of actions appears at the top of the world for whatever is selected (Stuck, Follow, Hero, Graph, Gear, Pen, Turn, Copy, Delete…).
 
 ## How to play
 
@@ -37,7 +60,7 @@ Then open the address Vite prints (usually http://localhost:5173).
 | 🎯 Goal / ⭐ Star | Make your own challenges: bring the 👑 hero (or anything, if there's no hero) into the goal; stars are bonus |
 | 🧽 Erase | Tap or swipe to delete. A swipe that starts on a joint only erases joints, so the shapes under it stay |
 
-**Stuff** (right side): pick one before drawing, or select a shape and tap one to change it.
+**Stuff** (side panel): pick one before drawing, or select shapes and tap one to change them.
 
 | Stuff | |
 |---|---|
@@ -58,7 +81,7 @@ The 🧪 **Lab** example shows them all, plus an upward wind.
 or tap a Stuff button to change what they're all made of. **🔗 Make one machine** joins them so ✋ Move drags them together.
 
 **Lining things up:**
-- **📐 Snap** (top bar): new balls, boxes, areas, stars, buttons and parts, and anything you move, land on a ½ m grid
+- **📐 Snap to grid** (View menu): new balls, boxes, areas, stars, buttons and parts, and anything you move, land on a ½ m grid
   (finer grid lines show where). Hold **Alt** to place freely for a moment. The setting is remembered.
 - **📏 Line up** (with things picked by ⬚ Select): ⇤ Left, ⇹ Centre, ⇥ Right, ⤒ Top, ⇕ Middle, ⤓ Bottom, and
   ↔ / ↕ **Spread** to make the gaps between three or more things equal. A machine counts as one thing, and its
@@ -77,7 +100,7 @@ your own parts are kept in this browser.
 Space trip (no gravity) and Topple the tower. Some challenges switch off a tool (shown 🚫) so you have to find another way.
 Your best stars are saved.
 
-**First time?** A short guided tutorial starts on the very first visit (ball → play → stop → ramp → play). ❓ starts it again.
+**First time?** The start page offers a short tour (ball → play → stop → ramp → play). View › *Take the tour again* restarts it.
 
 **Learning extras:** select a shape and press 📈 Graph to see its speed and height while playing. 🏹 Forces shows arrows for
 gravity (red), water (blue), rockets (orange) and speed (green); force arrows are compared with the object's own weight,
@@ -88,7 +111,7 @@ Drag the blue dot on a selected ball or box to resize it. ✨ Trails shows where
 things go *thump* when they hit, bouncy stuff goes *boing*, and motors hum. Free-rolling balls get googly eyes.
 On a tablet, use two fingers to zoom and move around.
 
-**🌳 Inspector** (top bar, or `I`): a panel listing everything in your world as a tree: each machine, its shapes, and
+**🌳 Inspector** (side panel, View menu, or `I`): a panel listing everything in your world as a tree: each machine, its shapes, and
 the pins, motors, glue, springs, ropes, rockets and wires on them. Tap a row to select it (and the other way round),
 🔎 search by name or stuff, 🎯 Show jumps the camera there. The details below let you type exact X, Y, angle, size, stuff,
 motor speed and more. While playing they turn live: speed, spin, how hard each joint is pulling (with a bar towards
@@ -125,30 +148,31 @@ On a coupler you get a *coupler curve*; on the Strandbeest's foot you see its fl
 
 **Keys:** `M` Move · `S` Select · `B` Box · `D` Draw · `L` Rod · `K` Pen · `P` Parts · `T` Star · `N` Button · `X` Wire · `E` Erase · `R` Rocket · `W` Water · `G` Goal · `V` Wind · `I` 🌳 Inspector · the old number keys still work (`1` Move, `2` Ball, `3` Box, `4` Draw, `5` Ramp … `0` Rope) · arrow keys nudge (Shift = more) · hold `Alt` to place without snapping · `Space` play/pause · `Esc` stop · `Ctrl+Z` / `Ctrl+Shift+Z` undo/redo · `Delete` removes the selected shape · mouse wheel zooms · right-drag pans.
 
-Your world autosaves in the browser. 📂 Examples loads a starter world.
-
-**📸 My worlds:** save worlds with a name and a picture, open them again later, or download/open them as files.
-
 **🔗 Share:** turns the whole world into a link and a QR code. A friend opens the link (or scans the code) and gets
 your world or challenge exactly as you built it. No server or account needed: the world is packed inside the link.
-If they had their own world open, ↶ Undo brings it back.
+It opens straight in the editor and becomes one of their projects as soon as they change it.
 
 **📲 Install:** Physix can be installed as an app (from the browser menu, or the 📲 button when the browser offers it)
-and then works without internet.
+and then works without internet. The start page shows an *Install app* button when the browser allows it.
 
 ## Code layout
 
 ```
-src/main.js        Entry point: wires everything up and starts the loop
-src/app.js         Shared state + core actions: undo/redo, play/stop, hint bubble, limits
-src/ui.js          Toolbar, buttons, inspector, keyboard shortcuts, files
+src/main.js        Entry point: wires everything up, shows the start page, starts the loop
+src/app.js         Shared state + core actions: undo/redo, autosave, play/stop, hint bubble, limits, tool groups
+src/home.js        Start page: projects, challenges, examples, guides; going between start page and editor
+src/projects.js    My projects: autosaving projects in the browser (+ turning old saves into projects)
+src/guides.js      Learn guides (step-by-step, Back / Next)
+src/ui.js          Editor controls: tool groups + flyouts, top bar, View menu, side panel, selection actions, keys
+src/icons.js       Line icons (Lucide, ISC licence, plus a few drawn for Physix)
+src/thumbs.js      Small pictures of worlds and parts
 src/input.js       Mouse and touch: every tool on the canvas, pinch-zoom, erasing
 src/loop.js        Frame loop: fixed 60 Hz physics, smooth drawing in between, camera, trails, sounds
-src/challenges.js  Stars, goals, winning, levels menu, best scores
-src/tutorial.js    First-time guided tutorial
+src/challenges.js  Stars, goals, winning, best scores
+src/tutorial.js    The tour (waits for each step) + pointing at buttons inside tool groups
 src/learn.js       Speed/height graph and the Forces view
 src/tree.js        🌳 Inspector: tree of shapes and constraints, details, live values, Checks
-src/worlds.js      "My worlds" gallery, share links + QR codes, installing as an app
+src/worlds.js      Share links + QR codes, opening shared links, installing as an app
 src/scene.js       Scene model (plain JSON), materials, example worlds
 src/levels.js      Challenge levels
 src/parts.js       Ready-made parts (🧩, incl. linkages and Jansen's Strandbeest leg geometry) + copying pieces with their joints, rockets and wires
@@ -156,11 +180,12 @@ src/physics.js     The only file that talks to Planck: builds the world, rockets
 src/render.js      Canvas drawing + camera
 src/geometry.js    Freehand shape simplify + triangulate (no extra libraries)
 src/share.js       Share links (compressed world in the #hash), QR codes, safe loading of shared worlds
-src/gallery.js     "My worlds" storage
+src/gallery.js     (old "My worlds" storage – no longer used; safe to delete)
 src/sound.js       Synthesized sound effects (Web Audio, no sound files)
 src/vendor/        qrcode-generator (MIT, Kazuhiko Arase)
 public/            App icons, manifest and service worker (offline support)
-tests/regress.py   End-to-end test suite (131 checks)
+tests/regress.py   End-to-end test suite (142 checks)
+tests/devices.py   Layout check on iPad and iPhone sizes (no overflow, touch targets ≥ 44 px, touch works)
 ```
 
 The scene JSON is the source of truth. The physics world is rebuilt from it on every edit and on Stop,
@@ -171,9 +196,10 @@ message). Things that fall off the edge of the world are removed while playing a
 
 ## Testing
 
-`tests/regress.py` drives the real app in a browser and checks every feature: all tools, undo/redo, Play/Stop,
+`tests/regress.py` drives the real app in a browser and checks every feature: the start page, projects (autosave,
+rename, duplicate, delete, reopen, files), the Back button, guides and the tour, all tools, undo/redo, Play/Stop,
 the inspector, water, breaking joints, buttons and wires, all eight challenges (not winnable by doing nothing, winnable
-with the intended trick), blocked tools, the tutorial, graph and forces, every material and wind, all parts and group moves/copies, selecting several things and saving your own parts, snapping, lining up and arrow keys, shortcut keys, the Inspector and its checks, rods and linkages (hand-built and ready-made), pens, moving pins, rope ends and rod ends, gears (hand-made and ready-made, speeds and directions), gallery, share links, pinch-zoom, smooth camera,
+with the intended trick), blocked tools, the tutorial, graph and forces, every material and wind, all parts and group moves/copies, selecting several things and saving your own parts, snapping, lining up and arrow keys, shortcut keys, the Inspector and its checks, rods and linkages (hand-built and ready-made), pens, moving pins, rope ends and rod ends, gears (hand-made and ready-made, speeds and directions), share links, pinch-zoom, smooth camera,
 limits, and every button.
 
 ```bash
