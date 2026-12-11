@@ -32,7 +32,9 @@ export const TOOLS = [
   { id: 'circle', icon: '⚽', label: 'Ball',   key: '2', hint: 'Tap for a ball, or drag to make it bigger' },
   { id: 'box',    icon: '📦', label: 'Box',    key: 'b', alt: '3', hint: 'Tap for a box, or drag to draw one' },
   { id: 'draw',   icon: '🖍️', label: 'Draw',   key: 'd', alt: '4', hint: 'Draw any shape with your finger – it will fall and roll!' },
-  { id: 'pen',    icon: '✏️', label: 'Ramp',   key: '5', hint: 'Draw a ramp, a slide or a bowl (it stays put)' },
+  { id: 'pen',    icon: '🛝', label: 'Ramp',   key: '5', hint: 'Draw a ramp, a slide or a bowl (it stays put)' },
+  { id: 'rod',    icon: '🦴', label: 'Rod',    key: 'l', hint: 'Drag to make a rod. Its ends pin onto whatever they touch – join rods end to end to build a linkage' },
+  { id: 'marker', icon: '✏️', label: 'Pen',    key: 'k', hint: 'Tap a shape where the pen should go – press ▶ Play and it draws the path of that spot. Tap the pen again to take it off' },
   { id: 'hinge',  icon: '📍', label: 'Pin',    key: '6', hint: 'Tap a shape to pin it – it can still spin around the pin' },
   { id: 'motor',  icon: '⚙️', label: 'Motor',  key: '7', hint: 'Tap a wheel to make it spin by itself · tap a motor to flip it' },
   { id: 'glue',   icon: '🧴', label: 'Glue',   key: '8', hint: 'Tap one shape, then the other, to glue them together' },
@@ -59,6 +61,8 @@ export const state = {
   selectedJointId: null,
   trailsOn: false,
   trails: new Map(),     // body id -> { color, points: [{x, y, t}] }
+  pens: new Map(),       // body id -> { color, points: [{x, y}] }: lines drawn by ✏️ pens while playing
+  tapPoint: null,        // { id, local }: where the selected shape was last tapped (a ✏️ pen goes there)
   time: 0,
   camHome: null,         // camera before Play, restored on Stop
   returning: false,
@@ -176,6 +180,7 @@ export function resetRun() {
   state.won = false;
   state.goalTimer = 0;
   state.trails.clear();
+  state.pens.clear();
   state.graphData = [];
   $('win').hidden = true;
 }
@@ -223,6 +228,11 @@ export function updateHint() {
   let msg = t.hint;
   if (t.id === 'select' && state.multi.size) msg = `${state.multi.size} picked · drag one to move them all · tap empty space to let go`;
   if (t.id === 'parts' && state.partId) msg = `Tap where the ${partName(state.partId)} should go (drag to aim) · 🧩 to pick another`;
+  if (t.id === 'hand' && state.selectedJointId) {
+    const j = findJoint(state.selectedJointId);
+    if (j && !j.locked) msg = j.kind === 'hinge' || j.kind === 'motor' ? 'Drag the pin to move it' : 'Drag an end to move it to another spot';
+  }
+  if (t.id === 'hand' && state.selectedId && findBody(state.selectedId)?.rod) msg = 'Drag a blue dot at the end to stretch or turn the rod';
   if (state.mode === 'run') msg = state.paused ? '⏸ Paused – press Play to keep going' : (TOOLS[0].runHint);
   $('hint').textContent = msg;
 }

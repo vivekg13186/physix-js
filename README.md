@@ -19,11 +19,13 @@ Then open the address Vite prints (usually http://localhost:5173).
 | Tool | What it does |
 |---|---|
 | ⬚ Select | Drag a box around things to pick them all; tap a thing to add it or take it out; tap empty space to let go. Drag any picked thing to move them all |
-| 🧩 Parts | Ready-made machines: 🚗 car, 🌾 windmill, 🚀 rocket ship, 🏹 catapult, 🎢 seesaw, ⛵ sail boat, 🌉 rope bridge, 🕰️ pendulum, 🏗️ magnet crane, 🁢 dominoes, 🧱 box tower. Pick one, then tap (or drag to aim) where it goes |
+| 🧩 Parts | Ready-made machines: 🚗 car, 🌾 windmill, 🚀 rocket ship, 🏹 catapult, 🎢 seesaw, ⛵ sail boat, 🌉 rope bridge, 🕰️ pendulum, 🏗️ magnet crane, 🁢 dominoes, 🧱 box tower, 🦾 four-bar linkage, 🔧 piston, 🦀 Strandbeest walker, ⚙️ gears, 🏭 gear train, 🚙 gear car. Pick one, then tap (or drag to aim) where it goes |
 | ✋ Move | Drag shapes around; tap one to pin, turn, recolour or delete it. Tap a pin, motor, spring or rope to flip or delete it. While playing: grab and throw things. Drag empty space to look around. |
 | ⚽ Ball / 📦 Box | Tap to drop one, or drag to choose the size |
 | 🖍️ Draw | Draw any shape with your finger; it falls and rolls like a real object |
-| ✏️ Ramp | Draw a fixed line: ramps, slides, bowls |
+| 🛝 Ramp | Draw a fixed line: ramps, slides, bowls |
+| ✏️ Pen | Tap a shape to put a pen on it. While playing, that spot draws its path (great for linkages: try it on a coupler or a foot). Tap the pen again to take it off |
+| 🦴 Rod | Drag from one point to another to make a bar with a pin hole at each end. An end that lands on a shape is pinned to it; an end that lands near another rod's hole (or a pin) snaps onto it and is pinned there. Rods slide past other rods, and through everything in their own linkage |
 | 📍 Pin | Pin a shape to the background, or two shapes together (it can still spin) |
 | ⚙️ Motor | A pin that spins by itself. Tap a wheel on a car. Tap the motor again to flip direction |
 | 🧴 Glue | Tap one shape, then the other: they become one solid piece (a purple glue stick shows the link). Tapping where two shapes overlap glues them straight away |
@@ -95,7 +97,33 @@ The **🩺 Checks** tab (red number = problems) spots common mistakes: a joint b
 a spring too short to do anything, a rocket on a stuck shape, shapes overlapping before Play, double joints, things far
 away, a hero with no goal, and, while playing, joints that broke and shapes that are gone. Tap a check to jump to it.
 
-**Keys:** `M` Move · `S` Select · `B` Box · `D` Draw · `P` Parts · `T` Star · `N` Button · `X` Wire · `E` Erase · `R` Rocket · `W` Water · `G` Goal · `V` Wind · `I` 🌳 Inspector · the old number keys still work (`1` Move, `2` Ball, `3` Box, `4` Draw, `5` Ramp … `0` Rope) · arrow keys nudge (Shift = more) · hold `Alt` to place without snapping · `Space` play/pause · `Esc` stop · `Ctrl+Z` / `Ctrl+Shift+Z` undo/redo · `Delete` removes the selected shape · mouse wheel zooms · right-drag pans.
+**🦴 Linkages** (machines made of bars and pins):
+1. Make a base: a 📦 box, then 📌 Stuck.
+2. 🦴 Rod: drag from a spot on the base upwards (the *crank*; its bottom end is pinned to the base).
+3. 🦴 Rod: start on the crank's top hole (it snaps on) and drag across (the *coupler*).
+4. 🦴 Rod: start on the coupler's end hole and drag down onto the base (the *rocker*).
+5. ⚙️ Motor: tap the crank's bottom pin – the pin becomes a motor. ▶ Play: the crank turns, the rocker swings.
+
+If the crank is the shortest bar and the shortest + longest bars are together no longer than the other two,
+the crank goes all the way round (Grashof's rule). Otherwise the linkage rocks back and forth or gets stuck.
+**⚙️ Gears:** select a ball and press ⚙️ Gear: it gets teeth (bigger balls get more teeth). Pin it with 📍 (the pin
+jumps to its middle), make a second gear and drag it next to the first: it snaps into place so the teeth mesh.
+Put a ⚙️ Motor on one and press Play: the other turns the opposite way. A gear with twice the teeth turns half as
+fast but twice as strong; that's why the 🚙 gear car (small gear driving a big gear on its back wheel) climbs hills.
+The 🌳 Inspector shows each gear's teeth and how fast it turns; Checks warns about a gear with no pin.
+
+**Moving things you already attached** (with ✋ Move):
+- 📍 Pin / ⚙️ Motor: tap the pin to pick it (a drag that starts on a pin moves the shape under it), then drag it to a new spot. Dropped on the same two things it stays on them; dropped somewhere
+  else it pins whatever is there (a motor keeps its speed, 💥 and wires).
+- 🪢 Rope / 🌀 Spring / 🧴 Glue: tap to pick it, then drag either end onto another shape (ropes and springs can also hang from empty space).
+- 🦴 Rod: tap it, then drag one of the blue dots at its ends to stretch or turn it. The other end stays where it is,
+  and the pin at the moved end goes along and holds on to whatever you drop it on.
+- Everything can be undone with ↶.
+
+**✏️ Pen:** pick the ✏️ Pen tool (`K`) and tap a shape where the pen should go (or select a shape and press ✏️ Pen in its bar). While playing, that spot draws its path (cleared on Stop).
+On a coupler you get a *coupler curve*; on the Strandbeest's foot you see its flat step and lift.
+
+**Keys:** `M` Move · `S` Select · `B` Box · `D` Draw · `L` Rod · `K` Pen · `P` Parts · `T` Star · `N` Button · `X` Wire · `E` Erase · `R` Rocket · `W` Water · `G` Goal · `V` Wind · `I` 🌳 Inspector · the old number keys still work (`1` Move, `2` Ball, `3` Box, `4` Draw, `5` Ramp … `0` Rope) · arrow keys nudge (Shift = more) · hold `Alt` to place without snapping · `Space` play/pause · `Esc` stop · `Ctrl+Z` / `Ctrl+Shift+Z` undo/redo · `Delete` removes the selected shape · mouse wheel zooms · right-drag pans.
 
 Your world autosaves in the browser. 📂 Examples loads a starter world.
 
@@ -123,7 +151,7 @@ src/tree.js        🌳 Inspector: tree of shapes and constraints, details, live
 src/worlds.js      "My worlds" gallery, share links + QR codes, installing as an app
 src/scene.js       Scene model (plain JSON), materials, example worlds
 src/levels.js      Challenge levels
-src/parts.js       Ready-made parts (🧩) + copying pieces with their joints, rockets and wires
+src/parts.js       Ready-made parts (🧩, incl. linkages and Jansen's Strandbeest leg geometry) + copying pieces with their joints, rockets and wires
 src/physics.js     The only file that talks to Planck: builds the world, rockets, water, breaking, hit-tests
 src/render.js      Canvas drawing + camera
 src/geometry.js    Freehand shape simplify + triangulate (no extra libraries)
@@ -132,7 +160,7 @@ src/gallery.js     "My worlds" storage
 src/sound.js       Synthesized sound effects (Web Audio, no sound files)
 src/vendor/        qrcode-generator (MIT, Kazuhiko Arase)
 public/            App icons, manifest and service worker (offline support)
-tests/regress.py   End-to-end test suite (105 checks)
+tests/regress.py   End-to-end test suite (131 checks)
 ```
 
 The scene JSON is the source of truth. The physics world is rebuilt from it on every edit and on Stop,
@@ -145,7 +173,7 @@ message). Things that fall off the edge of the world are removed while playing a
 
 `tests/regress.py` drives the real app in a browser and checks every feature: all tools, undo/redo, Play/Stop,
 the inspector, water, breaking joints, buttons and wires, all eight challenges (not winnable by doing nothing, winnable
-with the intended trick), blocked tools, the tutorial, graph and forces, every material and wind, all parts and group moves/copies, selecting several things and saving your own parts, snapping, lining up and arrow keys, shortcut keys, the Inspector and its checks, gallery, share links, pinch-zoom, smooth camera,
+with the intended trick), blocked tools, the tutorial, graph and forces, every material and wind, all parts and group moves/copies, selecting several things and saving your own parts, snapping, lining up and arrow keys, shortcut keys, the Inspector and its checks, rods and linkages (hand-built and ready-made), pens, moving pins, rope ends and rod ends, gears (hand-made and ready-made, speeds and directions), gallery, share links, pinch-zoom, smooth camera,
 limits, and every button.
 
 ```bash

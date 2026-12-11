@@ -42,6 +42,21 @@ export function recordTrails() {
   }
 }
 
+// ✏️ Pens: a shape with a pen draws a line wherever that spot goes (great for seeing how linkages move)
+const MAX_PEN_POINTS = 4000;
+export function recordPens() {
+  for (const b of physics.order) {
+    const sb = b.getUserData();
+    if (!sb?.pen) continue;
+    const p = b.getWorldPoint(sb.pen);
+    let t = state.pens.get(sb.id);
+    if (!t) { t = { color: sb.color, points: [] }; state.pens.set(sb.id, t); }
+    const last = t.points[t.points.length - 1];
+    if (!last || Math.hypot(p.x - last.x, p.y - last.y) > 0.03) t.points.push({ x: p.x, y: p.y });
+    if (t.points.length > MAX_PEN_POINTS) t.points.splice(0, t.points.length - MAX_PEN_POINTS);
+  }
+}
+
 export function updateMotorHum() {
   if (state.mode !== 'run' || state.paused) { sound.hum(0); return; }
   let n = 0, speed = 0;
@@ -83,6 +98,7 @@ export function frame(now) {
     while (acc >= STEP && !state.paused && steps++ < MAX_STEPS_PER_FRAME) { physics.step(STEP); acc -= STEP; checkGoal(STEP); }
     if (acc > STEP) acc = STEP * 0.999; // drop the backlog instead of spiralling
     if (state.trailsOn) recordTrails();
+    recordPens();
     recordGraph();
   } else acc = 0;
   updateMotorHum();

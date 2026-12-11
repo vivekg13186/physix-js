@@ -309,7 +309,7 @@ with sync_playwright() as p:
     # ---- 🧩 parts: picker, placing, groups
     fresh(pg, 'empty')
     tool(pg, 'p'); pg.wait_for_timeout(400)
-    check('parts picker shows 11 parts with drawn pictures', pg.locator('.part-card').count() == 11 and pg.locator('.part-card canvas[data-drawn]').count() == 11)
+    check('parts picker shows 17 parts with drawn pictures', pg.locator('.part-card').count() == 17 and pg.locator('.part-card canvas[data-drawn]').count() == 17)
     pg.locator('[data-part="car"]').click(); pg.mouse.click(400, 630)
     car = scene(pg, "(()=>{const g=s.bodies.find(b=>b.group).group; return {n:s.bodies.filter(b=>b.group===g).length, motors:s.joints.filter(j=>j.kind==='motor').length}})()")
     check('placing a car adds one grouped machine', car == {'n': 3, 'motors': 2}, car)
@@ -489,6 +489,160 @@ with sync_playwright() as p:
     badge = pg.inner_text('#tree-badge'); pg.locator('#tree .check', has_text='overlap').first.click(); pg.wait_for_timeout(100)
     check('Checks tab has a problem count and jumps to the problem', badge == '5' and pg.evaluate("window.__physix.state.selectedId") == 'x1', badge)
     pg.keyboard.press('i')
+
+    # ---- 🦴 rods and linkages
+    fresh(pg)
+    pg.evaluate("""(() => { const P = window.__physix, s = P.emptyScene();
+      s.bodies.push({ id: 'base', kind: 'box', x: 1.5, y: 2, angle: 0, w: 5, h: 1, fixed: true, material: 'normal', color: '#8d6e63' });
+      P.setScene(s); P.cam.x = 1.5; P.cam.y = 4; })()""")
+    pg.wait_for_timeout(100)
+    def W(x, y):
+        return pg.evaluate(f"""(() => {{ const c = document.querySelector('canvas'), r = c.getBoundingClientRect(), cam = window.__physix.cam;
+          return [r.left + r.width/2 + ({x} - cam.x)*cam.scale, r.top + r.height/2 - ({y} - cam.y)*cam.scale]; }})()""")
+    tool(pg, 'l')
+    drag(pg, [W(0, 2.1), W(0, 2.6), W(0, 3.1)])
+    drag(pg, [W(0.05, 3.12), W(1.5, 3.6), W(3, 4.1)])
+    drag(pg, [W(3.04, 4.07), W(3, 3.0), W(3, 2.1)])
+    pins = scene(pg, "s.joints.map(j => (j.a || 'bg') + '>' + j.b)")
+    rods = scene(pg, "s.bodies.filter(b => b.rod).map(b => b.id)")
+    check('L picks 🦴 Rod; rod ends pin to shapes and snap onto other rods\' holes',
+          len(rods) == 3 and len(pins) == 4 and sum(1 for x in pins if x.startswith('base>')) == 2, pins)
+    tool(pg, '7'); pg.mouse.click(*W(0, 2.1)); pg.wait_for_timeout(100)
+    check('⚙️ Motor on a rod pin turns that pin into a motor', scene(pg, "s.joints.map(j => j.kind).sort().join()") == 'hinge,hinge,hinge,motor')
+    tool(pg, 'm'); pg.mouse.click(*W(3, 3.5)); pg.wait_for_timeout(100)
+    pg.click('#inspector [data-act="pen"]'); pg.wait_for_timeout(100)
+    check('✏️ Pen goes where the rod was tapped', scene(pg, f"s.bodies.find(b => b.id === '{rods[2]}').pen") is not None)
+    tool(pg, 'k'); pg.mouse.click(*W(1.5, 3.6)); pg.wait_for_timeout(100)
+    penAt = scene(pg, f"s.bodies.find(b => b.id === '{rods[1]}').pen")
+    check('K picks the ✏️ Pen tool in the toolbar; tapping a rod puts a pen there', pg.locator('[data-tool="marker"]').count() == 1 and penAt is not None and abs(penAt['x']) < 0.2, penAt)
+    pg.mouse.click(*W(1.5, 3.6)); pg.wait_for_timeout(100)
+    check('tapping the pen again takes it off', scene(pg, f"s.bodies.find(b => b.id === '{rods[1]}').pen") is None)
+    tool(pg, 'm')
+    pg.keyboard.press(' ')
+    angles = []
+    for _ in range(8):
+        pg.wait_for_timeout(500)
+        angles.append(pg.evaluate(f"window.__physix.physics.bodies.get('{rods[0]}').getAngle()"))
+    pen = pg.evaluate("[...window.__physix.state.pens.values()].map(t => t.points.length)")
+    check('the hand-built linkage turns all the way round and the pen draws', max(angles) - min(angles) > 6.2 and pen and pen[0] > 30, (round(max(angles) - min(angles), 1), pen))
+    pg.keyboard.press('Escape'); pg.wait_for_timeout(100)
+    check('Stop clears pen lines', pg.evaluate("window.__physix.state.pens.size") == 0)
+    pg.keyboard.press('i'); pg.wait_for_timeout(100)
+    check('Inspector lists rods', '🦴 Rod' in pg.inner_text('#tree-body')); pg.keyboard.press('i')
+    pg.click('#btn-share'); pg.wait_for_timeout(300); link = pg.input_value('#share-link'); pg.click('#share-close')
+    friend.goto(link.replace(BASE + '/', BASE + '/?debug')); friend.wait_for_timeout(600)
+    check('rods and pens survive a share link', friend.evaluate(f"(()=>{{const s={SCENE};return s.bodies.filter(b=>b.rod).length === 3 && s.bodies.some(b=>b.pen)}})()"))
+
+    def run_part(pid, secs):
+        fresh(pg)
+        pg.evaluate(f"""(() => {{ const P = window.__physix, s = P.emptyScene(), r = P.buildPart('{pid}', 0, 0);
+          s.bodies.push(...r.bodies); s.joints.push(...r.joints); P.setScene(s); }})()""")
+        pg.wait_for_timeout(100); pg.keyboard.press(' ')
+        out = []
+        for _ in range(secs * 2):
+            pg.wait_for_timeout(500)
+            out.append(pg.evaluate("""(() => { const P = window.__physix, ph = P.physics, s = P.state.scene;
+              return s.bodies.filter(b => !b.fixed && b.kind !== 'ground').map(b => { const q = ph.bodies.get(b.id); return q ? [q.getPosition().x, q.getPosition().y, q.getAngle()] : null; }); })()"""))
+        pens = pg.evaluate("[...window.__physix.state.pens.values()].map(t => t.points.length)")
+        pg.keyboard.press('Escape')
+        return out, pens
+    out, pens = run_part('walker', 4 if QUICK else 10)
+    xs = [o[0][0] for o in out]; ys = [o[0][1] for o in out]; tilt = max(abs(o[0][2]) for o in out)
+    check('🦀 Strandbeest walks without falling over', xs[-1] - xs[0] > (3 if QUICK else 10) and min(ys) > 2.5 and tilt < 0.3 and pens and pens[0] > 50,
+          (round(xs[-1] - xs[0], 1), round(min(ys), 2), round(tilt, 2), pens))
+    out, pens = run_part('fourbar', 4)
+    check('🦾 Four-bar linkage: the rocker swings and the pen draws the coupler curve', pens and pens[0] > 40, pens)
+    out, _ = run_part('piston', 4)
+    px = [o[-1][0] for o in out if o and o[-1]]   # the piston is the last moving piece
+    check('🔧 Piston slides back and forth in its cylinder', max(px) - min(px) > 1.2 and max(px) < 4.2, (round(min(px), 2), round(max(px), 2)))
+
+    # ---- moving joints after placing them
+    fresh(pg)
+    pg.evaluate("""(() => { const P = window.__physix, s = P.emptyScene();
+      const B = (id, x, y, fixed) => ({ id, kind: 'box', x, y, angle: 0, w: 1, h: 1, fixed: !!fixed, material: 'normal', color: '#f80' });
+      s.bodies.push(B('A', -3, 4, true), B('Bx', 0, 2), B('C', 3, 4, true), { id: 'ball', kind: 'circle', x: -3, y: 1.5, angle: 0, r: 0.5, fixed: false, material: 'normal', color: '#0af' });
+      s.bodies.push({ id: 'R', kind: 'box', rod: true, x: 1.5, y: 6, angle: 0, w: 3.3, h: 0.3, fixed: false, material: 'normal', color: '#999' });
+      s.joints.push({ id: 'rope1', kind: 'rope', a: 'A', la: { x: 0, y: -0.5 }, b: 'Bx', lb: { x: 0, y: 0.5 } });
+      s.joints.push({ id: 'pin1', kind: 'hinge', a: null, la: { x: -3, y: 1.5 }, b: 'ball', lb: { x: 0, y: 0 } });
+      s.joints.push({ id: 'mot', kind: 'motor', a: 'C', la: { x: 0, y: 2 }, b: 'R', lb: { x: 1.5, y: 0 }, speed: -6 });
+      s.joints.push({ id: 'rp', kind: 'hinge', a: null, la: { x: 0, y: 6 }, b: 'R', lb: { x: -1.5, y: 0 } });
+      P.setScene(s); P.cam.x = 0; P.cam.y = 4; })()""")
+    pg.wait_for_timeout(100)
+    def W2(x, y):
+        return pg.evaluate(f"""(() => {{ const c = document.querySelector('canvas'), r = c.getBoundingClientRect(), cam = window.__physix.cam;
+          return [r.left + r.width/2 + ({x} - cam.x)*cam.scale, r.top + r.height/2 - ({y} - cam.y)*cam.scale]; }})()""")
+    J = lambda jid: scene(pg, f"s.joints.find(j => j.id === '{jid}')")
+    tool(pg, 'm')
+    pg.mouse.click(*W2(0, 2.5)); pg.wait_for_timeout(80)
+    check('a tap on a rope end that sits on a shape picks the rope', pg.evaluate("window.__physix.state.selectedJointId") == 'rope1')
+    drag(pg, [W2(0, 2.5), W2(1.5, 3), W2(3, 3.5)])
+    check('drag a rope end onto another shape re-attaches it', J('rope1')['b'] == 'C' and J('rope1')['a'] == 'A', J('rope1'))
+    pg.mouse.click(*W2(3, 3.5)); pg.wait_for_timeout(80)
+    drag(pg, [W2(3, 3.5), W2(2, 5.5), W2(1, 7.5)])
+    check('drag a rope end into empty space hangs it from the background', J('rope1')['b'] is None and abs(J('rope1')['lb']['y'] - 7.5) < 0.1, J('rope1'))
+    drag(pg, [W2(-3, 1.5), W2(-3.2, 2.5), W2(-3.5, 3)])
+    ball = scene(pg, "s.bodies.find(b => b.id === 'ball')")
+    check('dragging a pinned ball by its pin moves the ball (not the pin)', abs(ball['x'] + 3.5) < 0.1 and J('pin1')['b'] == 'ball', ball)
+    pg.keyboard.press('Control+z'); pg.wait_for_timeout(80)
+    pg.mouse.click(*W2(-3, 1.5)); pg.wait_for_timeout(80)
+    drag(pg, [W2(-3, 1.5), W2(-1.5, 1.8), W2(0, 2)])
+    check('drag a pin onto another shape moves it there', J('pin1')['b'] == 'Bx', J('pin1'))
+    pg.keyboard.press('Control+z'); pg.wait_for_timeout(100)
+    check('moving a joint can be undone', J('pin1')['b'] == 'ball')
+    pg.mouse.click(*W2(1.0, 6)); pg.wait_for_timeout(100)
+    drag(pg, [W2(3, 6), W2(3, 5), W2(3, 3.8)])
+    rodb = scene(pg, "s.bodies.find(b => b.id === 'R')")
+    ex = rodb['x'] - (rodb['w'] - rodb['h']) / 2 * math.cos(rodb['angle']); ey = rodb['y'] - (rodb['w'] - rodb['h']) / 2 * math.sin(rodb['angle'])
+    check('drag a rod end handle: rod stretches, its motor goes along, the other end stays pinned',
+          J('mot') and J('mot')['kind'] == 'motor' and J('mot')['a'] == 'C' and abs(ex) < 0.05 and abs(ey - 6) < 0.05 and abs(rodb['w'] - 0.3 - 3.72) < 0.1, (J('mot'), round(ex, 2), round(ey, 2)))
+
+    # ---- ⚙️ gears
+    fresh(pg)
+    pg.evaluate("""(() => { const P = window.__physix, s = P.emptyScene();
+      s.bodies.push({ id: 'board', kind: 'box', x: 0.5, y: 3, angle: 0, w: 8, h: 5, fixed: true, material: 'normal', color: '#d7ccc8' });
+      P.setScene(s); P.cam.x = 0.5; P.cam.y = 3; })()""")
+    pg.wait_for_timeout(100)
+    def G(x, y):
+        return pg.evaluate(f"""(() => {{ const c = document.querySelector('canvas'), r = c.getBoundingClientRect(), cam = window.__physix.cam;
+          return [r.left + r.width/2 + ({x} - cam.x)*cam.scale, r.top + r.height/2 - ({y} - cam.y)*cam.scale]; }})()""")
+    def make_gear(x, y):
+        tool(pg, '2'); pg.mouse.click(*G(x, y)); pg.wait_for_timeout(80)
+        tool(pg, 'm'); pg.mouse.click(*G(x, y)); pg.wait_for_timeout(80)
+        pg.click('#inspector [data-act="gear"]'); pg.wait_for_timeout(80)
+        tool(pg, '6'); pg.mouse.click(*G(x + 0.1, y + 0.1)); pg.wait_for_timeout(80)
+    make_gear(-1, 3); make_gear(2.5, 3)
+    gs = scene(pg, "s.bodies.filter(b => b.gear)")
+    pins = scene(pg, "s.joints.filter(j => j.kind === 'hinge')")
+    check('⚙️ Gear turns a ball into a gear; a pin on a gear goes to its centre',
+          len(gs) == 2 and all(g['gear'] >= 6 for g in gs) and len(pins) == 2 and all(abs(j['lb']['x']) < 1e-6 and abs(j['lb']['y']) < 1e-6 for j in pins), (gs, pins))
+    tool(pg, 'm'); drag(pg, [G(2.5, 3), G(1.5, 3.1), G(0.3, 3.1)])
+    g1, g2 = scene(pg, "s.bodies.filter(b => b.gear)")
+    d = math.hypot(g2['x'] - g1['x'], g2['y'] - g1['y'])
+    axle = scene(pg, f"s.joints.find(j => j.b === '{g2['id']}')")
+    check('a gear dropped near another snaps into mesh, its axle comes along', abs(d - (g1['r'] + g2['r'])) < 1e-6 and abs(axle['la']['x'] + 0.5 - g2['x']) < 1e-6, (round(d, 3), axle))
+    tool(pg, '7'); pg.mouse.click(*G(-1, 3)); pg.wait_for_timeout(80)
+    pg.keyboard.press(' '); pg.wait_for_timeout(1500)
+    w = pg.evaluate(f"[window.__physix.physics.bodies.get('{g1['id']}').getAngularVelocity(), window.__physix.physics.bodies.get('{g2['id']}').getAngularVelocity()]")
+    check('a motor on one gear turns the other the opposite way', abs(w[0] + 6) < 0.1 and abs(w[1] - 6 * g1['gear'] / g2['gear']) < 0.1, w)
+    pg.keyboard.press('Escape')
+    for pid, want in [('gearpair', [-3, 1.5]), ('geartrain', [-4, 2, -4, 4 / 3])]:
+        pg.evaluate(f"""(() => {{ const P = window.__physix, s = P.emptyScene(), r = P.buildPart('{pid}', 0, 0);
+          s.bodies.push(...r.bodies); s.joints.push(...r.joints); P.setScene(s); }})()""")
+        pg.wait_for_timeout(80); pg.keyboard.press(' '); pg.wait_for_timeout(1200)
+        got = pg.evaluate("(() => { const P = window.__physix; return P.state.scene.bodies.filter(b => b.gear).map(b => P.physics.bodies.get(b.id).getAngularVelocity()); })()")
+        pg.keyboard.press('Escape'); pg.wait_for_timeout(100)
+        check(f'⚙️ part "{pid}": each gear turns at the right speed and direction', len(got) == len(want) and all(abs(a - b) < 0.05 for a, b in zip(got, want)), [round(v, 2) for v in got])
+    pg.evaluate("""(() => { const P = window.__physix, s = P.emptyScene(), r = P.buildPart('gearcar', 0, 0);
+      s.bodies.push(...r.bodies); s.joints.push(...r.joints);
+      s.bodies.push({ id: 'hill', kind: 'line', x: 4, y: 0, angle: 0, points: [{ x: 0, y: 0 }, { x: 8, y: 3 }, { x: 14, y: 3 }], fixed: true, material: 'normal', color: '#8d6e63' });
+      P.setScene(s); })()""")
+    pg.wait_for_timeout(80); pg.keyboard.press(' '); pg.wait_for_timeout(5000)
+    car = pg.evaluate("(() => { const P = window.__physix, c = P.state.scene.bodies.find(b => b.kind === 'box'); return P.physics.bodies.get(c.id).getPosition(); })()")
+    pg.keyboard.press('Escape')
+    check('🚙 gear car drives up a hill', car['x'] > 12 and car['y'] > 4, car)
+    pg.click('#btn-share'); pg.wait_for_timeout(300); link = pg.input_value('#share-link'); pg.click('#share-close')
+    friend.goto(link.replace(BASE + '/', BASE + '/?debug')); friend.wait_for_timeout(600)
+    check('gears survive a share link', friend.evaluate(f"(()=>{{const s={SCENE};return s.bodies.filter(b=>b.gear).map(b=>b.gear).join()}})()") == '12,6')
 
     check('no errors in the console', not errors, errors[:3])
     br.close()

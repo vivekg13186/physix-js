@@ -80,6 +80,9 @@ export function sanitizeScene(raw) {
       if (b.kind === 'poly' && sb.points.length < 3) continue;
     }
     if (b.kind === 'button') { sb.w = 1.2; sb.h = 0.4; sb.action = ACTIONS.has(b.action) ? b.action : 'start'; }
+    if (b.kind === 'box' && b.rod) sb.rod = true;
+    if (b.kind === 'circle' && b.gear) sb.gear = Math.round(num(b.gear, 6, 80, 12));
+    if (b.pen && typeof b.pen === 'object') sb.pen = pt(b.pen);
     if (b.hero) sb.hero = true;
     if (b.group) sb.group = id(b.group);
     if (b.group && typeof b.groupName === 'string') sb.groupName = b.groupName.slice(0, 40);

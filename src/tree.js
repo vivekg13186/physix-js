@@ -5,12 +5,13 @@ import { MATERIALS } from './scene.js';
 import { SENSOR_KINDS, BREAK_FORCE, rocketForce } from './physics.js';
 
 const KIND = {
-  circle: ['⚽', 'Ball'], box: ['📦', 'Box'], poly: ['🖍️', 'Shape'], line: ['✏️', 'Ramp'], ground: ['🟩', 'Ground'],
+  circle: ['⚽', 'Ball'], box: ['📦', 'Box'], poly: ['🖍️', 'Shape'], line: ['🛝', 'Ramp'], ground: ['🟩', 'Ground'],
   water: ['💧', 'Water'], wind: ['🌬️', 'Wind'], goal: ['🎯', 'Goal'], star: ['⭐', 'Star'], button: ['🔘', 'Button'],
 };
 const JOINT = { hinge: ['📍', 'Pin'], motor: ['⚙️', 'Motor'], glue: ['🧴', 'Glue'], spring: ['🌀', 'Spring'], rope: ['🪢', 'Rope'] };
 const short = (id) => `#${String(id).slice(-3)}`;
-const bodyName = (b) => (b ? `${(KIND[b.kind] || ['❔', b.kind])[0]} ${(KIND[b.kind] || ['', b.kind])[1]} ${short(b.id)}` : '🌌 background');
+const kindOf = (b) => (b.rod ? ['🦴', 'Rod'] : b.gear ? ['⚙️', 'Gear'] : KIND[b.kind] || ['❔', b.kind]);
+const bodyName = (b) => (b ? `${kindOf(b)[0]} ${kindOf(b)[1]} ${short(b.id)}` : '🌌 background');
 const jointName = (j) => `${JOINT[j.kind][0]} ${JOINT[j.kind][1]} ${short(j.id)}`;
 const fmt = (v, d = 2) => (Number.isFinite(v) ? (Math.abs(v) < 1e-9 ? 0 : v).toFixed(d) : '–');
 const esc = (t) => String(t).replace(/[&<>"]/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' })[c]);
@@ -207,12 +208,14 @@ function bodyDetails(b) {
     field('X (m)', fmt(b.x), { edit: e('x') }), field('Y (m)', fmt(b.y), { edit: e('y') }),
   ];
   if (!sensor && b.kind !== 'ground') rows.push(field('Angle (°)', fmt((b.angle || 0) * 180 / Math.PI, 1), { edit: e('angle'), step: 5 }));
-  if (b.kind === 'circle') rows.push(field('Radius (m)', fmt(b.r), { edit: b.group ? null : e('r'), step: 0.05 }));
-  if (['box', 'water', 'goal', 'wind'].includes(b.kind)) rows.push(field('Width (m)', fmt(b.w), { edit: b.group ? null : e('w') }), field('Height (m)', fmt(b.h), { edit: b.group ? null : e('h') }));
+  if (b.gear) rows.push(field('Teeth', b.gear), field('Radius (m)', fmt(b.r)));
+  else if (b.kind === 'circle') rows.push(field('Radius (m)', fmt(b.r), { edit: b.group ? null : e('r'), step: 0.05 }));
+  if (b.rod) rows.push(field('Length (pin to pin)', `${fmt(b.w - b.h)} m`));
+  else if (['box', 'water', 'goal', 'wind'].includes(b.kind)) rows.push(field('Width (m)', fmt(b.w), { edit: b.group ? null : e('w') }), field('Height (m)', fmt(b.h), { edit: b.group ? null : e('h') }));
   const props = [];
   if (!sensor && !['line', 'ground'].includes(b.kind)) {
     props.push(field('Stuff', b.material, { edit: e('material'), options: Object.entries(MATERIALS).map(([k, m]) => [k, `${m.icon} ${m.label}`]) }));
-    props.push(field('Stuck', !!b.fixed, { edit: e('fixed'), type: 'checkbox' }), field('Hero', !!b.hero, { edit: e('hero'), type: 'checkbox' }));
+    props.push(field('Stuck', !!b.fixed, { edit: e('fixed'), type: 'checkbox' }), field('Hero', !!b.hero, { edit: e('hero'), type: 'checkbox' }), field('✏️ Pen', !!b.pen, { edit: e('pen'), type: 'checkbox' }));
     if (pb) props.push(field('Mass', b.fixed ? 'stuck (∞)' : `${fmt(pb.getMass())} kg`));
   }
   if (b.kind === 'wind') props.push(field('Blows', b.dir, { edit: e('dir'), options: [['left', '⬅ left'], ['right', '➡ right'], ['up', '⬆ up'], ['down', '⬇ down']] }));
@@ -308,7 +311,8 @@ function applyEdit(inp) {
       if (key === 'angle') v = (v * Math.PI) / 180;
       if (['r', 'w', 'h'].includes(key)) v = Math.max(0.05, Math.min(key === 'r' ? 20 : 80, v));
       if (key === 'material' && MATERIALS[v]?.color) b.color = MATERIALS[v].color;
-      if (key === 'hero' && !v) delete b.hero; else b[key] = v;
+      if (key === 'pen') { if (v) b.pen = state.tapPoint?.id === b.id ? { ...state.tapPoint.local } : { x: 0, y: 0 }; else delete b.pen; }
+      else if (key === 'hero' && !v) delete b.hero; else b[key] = v;
     }
     if (what === 'joint') { const j = s.joints.find((x) => x.id === p.id); j[key] = key === 'speed' ? Math.max(-50, Math.min(50, v)) : v; }
   });
@@ -350,6 +354,10 @@ export function checks() {
     const key = `${j.kind}|${[j.a ?? '-', j.b ?? '-'].sort().join('|')}`;
     if (seen.has(key)) add('info', `${name} and ${jointName(seen.get(key))} do the same job between the same shapes`, sel, [j.id, seen.get(key).id]);
     else seen.set(key, j);
+  }
+  for (const b of s.bodies) {
+    if (b.gear && !s.joints.some((j) => (j.kind === 'hinge' || j.kind === 'motor') && (j.a === b.id || j.b === b.id)))
+      add('info', `${bodyName(b)} has no pin, so it can't turn other gears – pin it at its middle`, { type: 'body', id: b.id });
   }
   for (const t of s.thrusters || []) if (B(t.body)?.fixed) add('warn', `🚀 Rocket ${short(t.id)} is on a stuck shape, so it can’t move it`, { type: 'rocket', id: t.id });
   if (state.mode === 'edit') overlapChecks(add);

@@ -2,7 +2,7 @@ import { toggleTree } from './tree.js';
 // Building the toolbar and buttons, keeping them in sync with the state, the inspector, keyboard shortcuts, files.
 import * as sound from './sound.js';
 import { LEVELS, levelIndex } from './levels.js';
-import { MATERIALS, TEMPLATES, nextColor, uid } from './scene.js';
+import { MATERIALS, TEMPLATES, gearRadius, gearTeethFor, nextColor, uid } from './scene.js';
 import { sanitizeScene } from './share.js';
 import { $, LIMITS, LIMIT_MSG, TOOLS, cam, canvas, commit, findBody, findJoint, findRocket, findWire, flash, groupOf, onUpdateUI, physics, redo, registerPartNames, removeBody, setScene, state, stop, togglePlay, transformPieces, undo, updateHint, updateUI } from './app.js';
 import { anyModalOpen, copyLink, saveCurrentWorld, showGallery, showShare } from './worlds.js';
@@ -178,6 +178,22 @@ export function buildUI() {
       return;
     }
     if (act === 'graph') { toggleGraph(id); return; }
+    if (act === 'gear') {
+      const on = !findBody(id).gear;
+      commit(() => {
+        const b = findBody(id);
+        if (b.gear) delete b.gear;
+        else { b.gear = gearTeethFor(b.r); b.r = gearRadius(b.gear); }
+      });
+      flash(on ? `⚙️ It's a gear with ${findBody(id).gear} teeth! Pin it, then put another gear right next to it` : 'Back to a plain ball');
+      return;
+    }
+    if (act === 'pen') {
+      const on = !findBody(id).pen, tp = state.tapPoint?.id === id ? state.tapPoint.local : { x: 0, y: 0 };
+      commit(() => { const b = findBody(id); if (b.pen) delete b.pen; else b.pen = { x: +tp.x.toFixed(3), y: +tp.y.toFixed(3) }; });
+      flash(on ? '✏️ Pen on! Press ▶ Play: it draws the path of that spot' : '✏️ Pen off');
+      return;
+    }
     if (act === 'follow') {
       const on = state.scene.followId !== id;
       commit((s) => { s.followId = on ? id : null; }, { rebuildWorld: false });
@@ -239,8 +255,9 @@ export function renderControls() {
   else if (selW) show.add('delete');
   else if (sel) {
     show.add('delete');
-    if (['circle', 'box', 'poly'].includes(sel.kind)) ['fixed', 'follow', 'hero', 'graph', 'rotl', 'rotr', 'color'].forEach((a) => show.add(a));
+    if (['circle', 'box', 'poly'].includes(sel.kind)) ['fixed', 'follow', 'hero', 'graph', 'pen', 'rotl', 'rotr', 'color'].forEach((a) => show.add(a));
     if (!SENSOR_KINDS.has(sel.kind) && sel.kind !== 'ground') show.add('copy');
+    if (sel.kind === 'circle') show.add('gear');
     if (sel.group) show.add('ungroup');
     else if (sel.kind === 'line') ['rotl', 'rotr', 'color'].forEach((a) => show.add(a));
     else if (sel.kind === 'button') ['do-start', 'do-stop', 'do-flip'].forEach((a) => show.add(a));
@@ -259,7 +276,7 @@ export function renderControls() {
   $('btn-snap').classList.toggle('on', state.snap);
   insp.querySelectorAll('button').forEach((b) => { b.hidden = !show.has(b.dataset.act); });
   const onState = { fixed: sel?.fixed, follow: sel && state.scene.followId === sel.id, hero: sel?.hero, break: selJ?.breakable,
-    graph: sel && state.graphId === sel.id,
+    graph: sel && state.graphId === sel.id, pen: !!sel?.pen, gear: !!sel?.gear,
     'wind-left': sel?.kind === 'wind' && sel.dir === 'left', 'wind-right': sel?.kind === 'wind' && (sel.dir ?? 'right') === 'right',
     'wind-up': sel?.kind === 'wind' && sel.dir === 'up', 'wind-down': sel?.kind === 'wind' && sel.dir === 'down',
     'do-start': sel?.kind === 'button' && (sel.action ?? 'start') === 'start', 'do-stop': sel?.action === 'stop', 'do-flip': sel?.action === 'flip' };

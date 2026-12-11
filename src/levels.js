@@ -22,7 +22,7 @@ function level(id, extra) {
 export const LEVELS = [
   {
     id: 'ramp', title: 'Over the wall', icon: '🧱',
-    goalText: 'Get the 👑 ball into the 🎯 basket. Tip: draw a ✏️ ramp!',
+    goalText: 'Get the 👑 ball into the 🎯 basket. Tip: draw a 🛝 ramp!',
     make() {
       return level('ramp', {
         goalText: this.goalText,
@@ -146,7 +146,7 @@ export const LEVELS = [
   },
   {
     id: 'topple', title: 'Topple the tower', icon: '🗼',
-    goalText: 'Knock the 👑 box off the tower down to the 🎯 ground! Tip: roll a ball down a ✏️ ramp at it',
+    goalText: 'Knock the 👑 box off the tower down to the 🎯 ground! Tip: roll a ball down a 🛝 ramp at it',
     make() {
       return level('topple', {
         goalText: this.goalText,

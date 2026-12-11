@@ -3,8 +3,8 @@ import * as sound from './sound.js';
 import { strokeToShape } from './geometry.js';
 import { SENSOR_KINDS } from './physics.js';
 import { handlePoint } from './render.js';
-import { MATERIALS, box, button, circle, goal, joint, line, nextColor, poly, rocket, star, water, windZone, wire } from './scene.js';
-import { LIMITS, LIMIT_MSG, cam, canvas, commit, findBody, findRocket, findWire, flash, groupOf, physics, pruneWires, rebuild, removeBody, roomFor, save, state, transformPieces, updateUI } from './app.js';
+import { MATERIALS, box, button, circle, gearRadius, gearTeethFor, goal, joint, line, nextColor, poly, rocket, rod, rodEnds, star, toLocal, toWorld, water, windZone, wire } from './scene.js';
+import { LIMITS, LIMIT_MSG, cam, canvas, commit, findBody, findJoint, findRocket, findWire, flash, groupOf, physics, pruneWires, rebuild, removeBody, roomFor, save, state, transformPieces, updateUI } from './app.js';
 import { buildPart } from './parts.js';
 import { showParts } from './ui.js';
 
@@ -111,15 +111,38 @@ export function onDown(e) {
           break;
         }
       }
+      // the two end handles of a selected 🦴 rod: drag one to stretch or turn the rod
+      const selRod = state.selectedId && findBody(state.selectedId);
+      if (selRod?.rod && !selRod.locked) {
+        const ends = rodEnds(selRod).map((q) => toWorld(selRod, q));
+        const i = ends.findIndex((q) => Math.hypot(p.x - q.x, p.y - q.y) < 18 / cam.scale);
+        if (i >= 0) { gesture = { type: 'rodEnd', id: selRod.id, end: i, fixed: ends[1 - i], color: selRod.color, moved: false }; break; }
+      }
       // small things first (rockets, pins), then shapes, and wires only where there is no shape
       // when the finger is on a shape, a pin/rocket only wins if it's right under the finger
       const onShape = pickable(hits).length > 0, near = onShape ? tolerance() * 0.8 : jointTolerance();
       const rk = physics.rocketAt(p, near);
       const j = rk ? null : physics.jointAt(p, near);
       const wr = rk || j || onShape ? null : physics.wireAt(p, tolerance());
-      if (rk || j || wr) {
+      // a pin sitting on a shape: pressing there drags the shape (a tap still picks the pin);
+      // once the pin is picked, dragging it moves the pin
+      const shapeUnder = pickable(hits)[0];
+      const tapPicks = j && shapeUnder && state.selectedJointId !== j.getUserData().id ? j.getUserData().id : null;
+      if (rk || (j && !tapPicks) || wr) {
         state.selectedJointId = rk ? rk.id : j ? j.getUserData().id : wr.id;
         state.selectedId = null;
+        // drag a pin to move it, or a rope / spring / glue by one of its ends
+        if (j) {
+          const sj = j.getUserData();
+          let end = 'pin', fixedEnd = null;
+          if (sj.kind === 'spring' || sj.kind === 'rope' || sj.kind === 'glue') {
+            const pa = physics.anchorPoint(sj.a, sj.la), pb = physics.anchorPoint(sj.b, sj.lb);
+            const da = Math.hypot(p.x - pa.x, p.y - pa.y), db = Math.hypot(p.x - pb.x, p.y - pb.y);
+            end = Math.min(da, db) < jointTolerance() ? (da <= db ? 'a' : 'b') : null;
+            fixedEnd = end === 'a' ? pb : pa;
+          }
+          if (end) gesture = { type: 'jointDrag', id: sj.id, kind: sj.kind, end, fixed: fixedEnd, start: p, moved: false, snap };
+        }
         updateUI();
         break;
       }
@@ -128,8 +151,10 @@ export function onDown(e) {
       if (hit) {
         const sb = hit.getUserData();
         state.selectedId = sb.id;
+        const lp = hit.getLocalPoint(p);
+        state.tapPoint = { id: sb.id, local: { x: lp.x, y: lp.y } }; // a ✏️ pen goes where you tapped
         const pos = hit.getPosition();
-        gesture = { type: 'move', body: hit, sb, off: { x: pos.x - p.x, y: pos.y - p.y }, moved: false, start: { x: pos.x, y: pos.y }, snap };
+        gesture = { type: 'move', body: hit, sb, off: { x: pos.x - p.x, y: pos.y - p.y }, moved: false, start: { x: pos.x, y: pos.y }, snap, tapPicks };
         // a part moves as one piece
         gesture.members = groupOf(sb.id).map((id) => physics.bodies.get(id)).filter(Boolean)
           .map((b) => ({ body: b, off: { x: b.getPosition().x - p.x, y: b.getPosition().y - p.y } }));
@@ -198,6 +223,13 @@ export function onDown(e) {
       commit((s) => s.bodies.push(star(sp.x, sp.y)));
       sound.star();
       break;
+    case 'marker': placePen(p, hits); break;
+    case 'rod': {
+      const start = rodEndAt(p, e), color = shapeColor();
+      gesture = { type: 'rod', start, color };
+      state.preview = { kind: 'rod', a: start.p, b: start.p, color, pinA: !!start.body, pinB: false };
+      break;
+    }
     case 'hinge':
     case 'motor':
       placePin(state.tool, p, solid(hits));
@@ -264,6 +296,21 @@ export function onMove(e) {
     }
     case 'link':
     case 'rocket': state.preview = { kind: 'link', a: gesture.start, b: p }; break;
+    case 'jointDrag':
+      if (Math.hypot(p.x - gesture.start.x, p.y - gesture.start.y) > 0.1) gesture.moved = true;
+      if (gesture.moved) state.preview = gesture.end === 'pin' ? { kind: 'pinDrag', p } : { kind: 'link', a: gesture.fixed, b: p };
+      break;
+    case 'rodEnd': {
+      const end = rodEndAt(raw, e, gesture.id);
+      gesture.moved = true;
+      state.preview = { kind: 'rod', a: gesture.fixed, b: end.p, color: gesture.color, pinA: false, pinB: !!end.body };
+      break;
+    }
+    case 'rod': {
+      const end = rodEndAt(raw, e);
+      state.preview = { kind: 'rod', a: gesture.start.p, b: end.p, color: gesture.color, pinA: !!gesture.start.body, pinB: !!end.body };
+      break;
+    }
     case 'draw': {
       const last = gesture.points[gesture.points.length - 1];
       if (Math.hypot(p.x - last.x, p.y - last.y) > 0.1) gesture.points.push(p);
@@ -276,6 +323,7 @@ export function onMove(e) {
       if (sb.kind === 'circle') {
         const c = body.getPosition();
         sb.r = clamp(Math.hypot(p.x - c.x, p.y - c.y), 0.15, 8);
+        if (sb.gear) { sb.gear = gearTeethFor(sb.r); sb.r = gearRadius(sb.gear); } // gears grow a whole tooth at a time
       } else {
         const l = body.getLocalPoint(p);
         sb.w = clamp(2 * Math.abs(l.x), 0.15, 20);
@@ -308,8 +356,17 @@ export function endGesture(e) {
     case 'grab': physics.release(); break;
     case 'move':
       if (g.moved) {
-        const pos = g.body.getPosition(), dx = pos.x - g.start.x, dy = pos.y - g.start.y;
-        commit((s) => transformPieces(s, g.members.map((m) => m.body.getUserData().id), (q) => ({ x: q.x + dx, y: q.y + dy })));
+        const pos = g.body.getPosition();
+        let dx = pos.x - g.start.x, dy = pos.y - g.start.y;
+        const ids = g.members.map((m) => m.body.getUserData().id);
+        const mesh = g.members.length === 1 && g.sb.gear ? meshSpot(g.sb, { x: pos.x, y: pos.y }) : null;
+        if (mesh) { dx = mesh.x - g.start.x; dy = mesh.y - g.start.y; }
+        commit((s) => { transformPieces(s, ids, (q) => ({ x: q.x + dx, y: q.y + dy })); gearAxlesFollow(s, ids); });
+        if (mesh) { flash('⚙️ Gears meshed – turn one and the other turns too'); sound.click(); }
+      } else if (g.tapPicks) {                   // a tap (no drag) on a pin picks the pin
+        state.selectedId = null;
+        state.selectedJointId = g.tapPicks;
+        updateUI();
       } else if (g.toggle) {                     // tapping a picked thing un-picks it
         g.toggle.forEach((id) => state.multi.delete(id));
         updateUI();
@@ -355,7 +412,7 @@ export function endGesture(e) {
     }
     case 'pen': {
       const pts = g.points;
-      if (pts.length < 2) { flash('✏️ Drag to draw a ramp'); break; }
+      if (pts.length < 2) { flash('🛝 Drag to draw a ramp'); break; }
       if (!roomFor('bodies')) break;
       const o = pts[0];
       commit((s) => s.bodies.push(line(o.x, o.y, pts.map((q) => ({ x: q.x - o.x, y: q.y - o.y })))));
@@ -363,6 +420,14 @@ export function endGesture(e) {
       break;
     }
     case 'link': placeLink(g, p); break;
+    case 'rod': placeRod(g, rodEndAt(raw, e)); break;
+    case 'jointDrag':
+      if (!g.moved) break;
+      if (g.end === 'pin') movePin(g.id, p); else moveJointEnd(g.id, g.end, p);
+      break;
+    case 'rodEnd':
+      if (g.moved) stretchRod(g.id, g.end, rodEndAt(raw, e, g.id));
+      break;
     case 'draw': {
       const shape = strokeToShape(g.points);
       if (!shape.ok) { flash('🖍️ Draw a bigger shape (go round and come back)'); break; }
@@ -450,9 +515,20 @@ export function placePin(kind, p, hits) {
       sound.click();
       return;
     }
+    if (existing && existing.getUserData().kind === 'hinge' && !existing.getUserData().locked) {
+      // a pin (e.g. at the end of a rod) becomes a motor: that's how you drive a linkage
+      const id = existing.getUserData().id;
+      commit((s) => { const j = s.joints.find((x) => x.id === id); j.kind = 'motor'; j.speed = -6; });
+      flash('⚙️ The pin is now a motor – press Play!');
+      sound.click();
+      return;
+    }
   }
   if (!hits.length) { flash('👆 Tap on a shape'); return; }
   let B = hits[0], A = hits[1] || null;
+  // a gear (or anything with one on top) turns on its centre
+  const gearHit = hits.find((b) => b.getUserData()?.gear);
+  if (gearHit) { B = gearHit; A = hits.find((b) => b !== gearHit) || null; const c = gearHit.getPosition(); p = { x: c.x, y: c.y }; }
   // a motor should drive the wheel, so put the round thing on side B
   if (kind === 'motor' && A && A.getUserData().kind === 'circle' && B.getUserData().kind !== 'circle') [A, B] = [B, A];
   const sbA = A?.getUserData(), sbB = B.getUserData();
@@ -515,6 +591,196 @@ export function placeLink(g, p) {
     sbB ? sbB.id : null, B ? B.getLocalPoint(p) : { x: p.x, y: p.y },
   )));
   sound.click();
+}
+
+// ---------------------------------------------------------------- 🦴 rods (linkages)
+// Where a rod end goes: it hops onto a nearby pin hole or pin, so linkages join up exactly.
+// `body` is what that end will be pinned to (null = a free end).
+export function rodEndAt(raw, e, skipId = null) {
+  let best = null, bd = jointTolerance();
+  for (const b of physics.order) {
+    const sb = b.getUserData();
+    if (!sb?.rod || sb.locked || sb.id === skipId) continue;
+    for (const q of rodEnds(sb)) {
+      const w = b.getWorldPoint(q), d = Math.hypot(w.x - raw.x, w.y - raw.y);
+      if (d < bd) { bd = d; best = { p: { x: w.x, y: w.y }, body: b }; }
+    }
+  }
+  for (let j = physics.world.getJointList(); j; j = j.getNext()) {
+    const sj = j.getUserData();
+    if (sj?.kind !== 'hinge' && sj?.kind !== 'motor') continue;
+    if (skipId && (sj.a === skipId || sj.b === skipId)) continue;
+    const w = j.getAnchorA(), d = Math.hypot(w.x - raw.x, w.y - raw.y);
+    if (d < bd) { bd = d; best = { p: { x: w.x, y: w.y }, body: j.getBodyB().getUserData() ? j.getBodyB() : j.getBodyA() }; }
+  }
+  if (best) return best;
+  const p = snapping(e) ? snapPoint(raw) : raw;
+  const under = solid(physics.bodiesAt(p, tolerance() * 0.5))
+    .filter((b) => (!b.getUserData()?.locked || b.getUserData()?.kind === 'ground') && b.getUserData()?.id !== skipId);
+  return { p, body: under[0] || null };
+}
+
+export function placeRod(g, end) {
+  const a = g.start.p, b = end.p;
+  if (Math.hypot(b.x - a.x, b.y - a.y) < 0.4) { flash('🦴 Drag to make the rod longer'); return; }
+  if (!roomFor('bodies')) return;
+  const r = rod(a.x, a.y, b.x, b.y, state.material, g.color);
+  const [ea, eb] = rodEnds(r);
+  const pins = [];
+  for (const [body, p, local] of [[g.start.body, a, ea], [end.body, b, eb]]) {
+    if (!body) continue;
+    const lp = body.getLocalPoint(p);
+    pins.push(joint('hinge', body.getUserData().id, { x: lp.x, y: lp.y }, r.id, local));
+  }
+  const room = Math.max(0, LIMITS.joints - state.scene.joints.length);
+  if (pins.length > room) { flash(LIMIT_MSG.joints); pins.length = room; }
+  commit((s) => { s.bodies.push(r); s.joints.push(...pins); });
+  sound.click();
+  flash(pins.length === 2 ? '🦴 Rod pinned at both ends' : pins.length ? '🦴 Rod pinned at one end – the other end is free'
+    : '🦴 A loose rod. Start or end a rod on a shape or a pin hole to pin it there');
+}
+
+// ---------------------------------------------------------------- ⚙️ gears
+// Dropped close to another gear, a gear slides to exactly touching it, so the teeth mesh.
+export function meshSpot(sb, at) {
+  let best = null, bd = 0.6;
+  for (const o of state.scene.bodies) {
+    if (!o.gear || o.id === sb.id) continue;
+    const d = Math.hypot(at.x - o.x, at.y - o.y), want = o.r + sb.r, off = Math.abs(d - want);
+    if (off < bd && d > 1e-6) { bd = off; best = { x: o.x + ((at.x - o.x) / d) * want, y: o.y + ((at.y - o.y) / d) * want }; }
+  }
+  return best;
+}
+// A moved gear takes its axle along: a pin at its centre into something that didn't move is re-attached there.
+export function gearAxlesFollow(s, ids) {
+  const moved = new Set(ids);
+  for (const id of ids) {
+    const g = s.bodies.find((b) => b.id === id);
+    if (!g?.gear) continue;
+    for (const j of s.joints) {
+      if (j.kind !== 'hinge' && j.kind !== 'motor') continue;
+      const side = j.a === id ? 'a' : j.b === id ? 'b' : null;
+      if (!side) continue;
+      const mine = side === 'a' ? j.la : j.lb, other = side === 'a' ? j.b : j.a, okey = side === 'a' ? 'lb' : 'la';
+      if (Math.hypot(mine.x, mine.y) > 0.05 || !other || moved.has(other)) continue;
+      const ob = s.bodies.find((b) => b.id === other);
+      if (ob) j[okey] = toLocal(ob, { x: g.x, y: g.y });
+    }
+  }
+}
+
+// ---------------------------------------------------------------- ✏️ pen tool
+// Tap a shape: its pen goes there (one pen per shape). Tap the pen again: it comes off.
+export function placePen(p, hits) {
+  const body = solid(hits).find((b) => ['circle', 'box', 'poly'].includes(b.getUserData()?.kind) && !b.getUserData().locked);
+  if (!body) { flash('✏️ Tap on a shape to give it a pen'); return; }
+  const sb = body.getUserData();
+  if (sb.pen) {
+    const tip = body.getWorldPoint(sb.pen);
+    if (Math.hypot(tip.x - p.x, tip.y - p.y) < jointTolerance()) {
+      commit((s) => { delete s.bodies.find((b) => b.id === sb.id).pen; });
+      sound.erase();
+      flash('✏️ Pen taken off');
+      return;
+    }
+  }
+  let at = body.getLocalPoint(p);
+  if (sb.rod) { // on a rod, a tap near an end hole puts the pen right on the hole
+    const hole = rodEnds(sb).find((q) => Math.hypot(q.x - at.x, q.y - at.y) < jointTolerance());
+    if (hole) at = hole;
+  }
+  const had = !!sb.pen;
+  commit((s) => { s.bodies.find((b) => b.id === sb.id).pen = { x: +at.x.toFixed(3), y: +at.y.toFixed(3) }; });
+  sound.click();
+  flash(had ? '✏️ Pen moved' : '✏️ Pen on! Press ▶ Play – it draws where that spot goes');
+}
+
+// ---------------------------------------------------------------- moving joints after placing them
+const shapesAt = (p) => solid(physics.bodiesAt(p, tolerance())).filter((b) => !b.getUserData()?.locked || b.getUserData()?.kind === 'ground');
+const localOf = (body, p) => { const l = body.getLocalPoint(p); return { x: l.x, y: l.y }; };
+
+// A pin or motor dropped somewhere new: it stays on the same two things if they are both there,
+// otherwise it pins whatever is under it (like placing a new one). Motor speed and 💥 stay.
+export function movePin(id, p) {
+  const sj = findJoint(id);
+  if (!sj) return;
+  const hits = shapesAt(p), ids = hits.map((b) => b.getUserData().id);
+  let A, B;
+  if ((!sj.a || ids.includes(sj.a)) && (!sj.b || ids.includes(sj.b))) {
+    A = sj.a ? physics.bodies.get(sj.a) : null; B = sj.b ? physics.bodies.get(sj.b) : null;
+  } else {
+    if (!hits.length) { flash('👆 Drop the pin on a shape'); return; }
+    B = hits[0]; A = hits[1] || null;
+    if (sj.kind === 'motor' && A && A.getUserData().kind === 'circle' && B.getUserData().kind !== 'circle') [A, B] = [B, A];
+  }
+  if ((!A || A.getUserData().fixed) && (!B || B.getUserData().fixed)) { flash('📌 That is already stuck in place'); return; }
+  commit((s) => {
+    const j = s.joints.find((x) => x.id === id);
+    j.a = A ? A.getUserData().id : null; j.la = A ? localOf(A, p) : { x: p.x, y: p.y };
+    j.b = B ? B.getUserData().id : null; j.lb = B ? localOf(B, p) : { x: p.x, y: p.y };
+  });
+  sound.click();
+  flash(JOINT_WORD[sj.kind] + ' moved');
+}
+const JOINT_WORD = { hinge: '📍 Pin', motor: '⚙️ Motor', glue: '🧴 Glue', spring: '🌀 Spring', rope: '🪢 Rope' };
+
+// One end of a rope, spring or glue dropped somewhere new: it attaches to the shape there
+// (ropes and springs may also hang from the background).
+export function moveJointEnd(id, end, p) {
+  const sj = findJoint(id);
+  if (!sj) return;
+  const other = end === 'a' ? sj.b : sj.a;
+  const hit = shapesAt(p).find((b) => b.getUserData().id !== other) || null;
+  if (sj.kind === 'glue' && !hit) { flash('🧴 Glue has to sit on a shape'); return; }
+  if (!hit && !other) { flash('Keep at least one end on a shape'); return; }
+  if (!hit && shapesAt(p).length) { flash('Connect two different things'); return; }
+  if (sj.kind === 'glue' && hit.getUserData().fixed && findBody(other)?.fixed) { flash('📌 Both are already stuck in place'); return; }
+  commit((s) => {
+    const j = s.joints.find((x) => x.id === id);
+    j[end] = hit ? hit.getUserData().id : null;
+    j[end === 'a' ? 'la' : 'lb'] = hit ? localOf(hit, p) : { x: p.x, y: p.y };
+  });
+  sound.click();
+  flash(`${JOINT_WORD[sj.kind]} moved`);
+}
+
+// Drag one end of a 🦴 rod: the other end stays put; things pinned at the moved end come off,
+// and the end pins onto whatever it is dropped on (a motor stays a motor).
+export function stretchRod(id, end, target) {
+  const old = findBody(id);
+  if (!old) return;
+  const ends = rodEnds(old).map((q) => toWorld(old, q)), moved = ends[end], fixed = ends[1 - end], q = target.p;
+  if (Math.hypot(q.x - fixed.x, q.y - fixed.y) < 0.4) { flash('🦴 That would make the rod too short'); return; }
+  const near = (a, b) => Math.hypot(a.x - b.x, a.y - b.y) < 0.05;
+  let reuse = null;
+  commit((s) => {
+    const r = s.bodies.find((b) => b.id === id), was = { ...r };
+    const [p0, p1] = end === 1 ? [fixed, q] : [q, fixed];
+    r.x = (p0.x + p1.x) / 2; r.y = (p0.y + p1.y) / 2;
+    r.angle = Math.atan2(p1.y - p0.y, p1.x - p0.x);
+    r.w = Math.hypot(p1.x - p0.x, p1.y - p0.y) + r.h;
+    const newEnd = rodEnds(r)[end];
+    s.joints = s.joints.filter((j) => {
+      for (const side of ['a', 'b']) {
+        if (j[side] !== id) continue;
+        const key = side === 'a' ? 'la' : 'lb', w = toWorld(was, j[key]);
+        if (near(w, moved)) {
+          if ((j.kind === 'hinge' || j.kind === 'motor') && !reuse) { reuse = j; continue; } // the pin at the moved end goes along
+          if (j.kind === 'hinge' || j.kind === 'motor') return false;                      // (extra pins there come off)
+          j[key] = { ...newEnd };                                                          // ropes etc. ride along
+        } else j[key] = toLocal(r, w);                                                     // everything else stays where it is
+      }
+      return true;
+    });
+    for (const t of s.thrusters || []) if (t.body === id) t.local = toLocal(r, toWorld(was, t.local));
+    const onto = target.body && target.body.getUserData()?.id !== id ? target.body : null;
+    if (onto && reuse) { // same pin (keeps its motor, 💥 and wires), now holding the new spot
+      reuse.a = onto.getUserData().id; reuse.la = localOf(onto, q); reuse.b = id; reuse.lb = { ...newEnd };
+    } else if (onto) s.joints.push(joint('hinge', onto.getUserData().id, localOf(onto, q), id, { ...newEnd }));
+    else if (reuse) { s.joints = s.joints.filter((j) => j !== reuse); pruneWires(s); }
+  });
+  sound.click();
+  flash(target.body ? '🦴 Rod end moved and pinned' : '🦴 Rod end moved – that end is free now');
 }
 
 // One swipe erases either joints or shapes, never both,

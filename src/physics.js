@@ -3,12 +3,16 @@
 // (rockets, water, breakable joints) and answers hit-test questions.
 import {
   World, Circle, Box, Chain, Polygon,
-  RevoluteJoint, WeldJoint, DistanceJoint, RopeJoint, MouseJoint,
+  RevoluteJoint, WeldJoint, DistanceJoint, RopeJoint, MouseJoint, GearJoint,
 } from 'planck';
-import { MATERIALS, WIND_DIRS } from './scene.js';
+import { MATERIALS, WIND_DIRS, GEAR_PITCH } from './scene.js';
 import { triangulate, signedArea, centroid } from './geometry.js';
 
 export const MOTOR_TORQUE = 600;
+const ROD_GROUP = -30000;
+const GEAR_GROUP = -30001; // gears never bump into each other: meshing gears are linked by a gear joint instead
+const MESH_SLACK = 0.15;   // how far from a perfect fit two gears may sit and still mesh
+const findRod = (scene, id) => scene.bodies.some((b) => b.id === id && b.rod);
 export const SENSOR_KINDS = new Set(['water', 'goal', 'star', 'button', 'wind']);
 const WATER_DENSITY = 1.2;  // a bit denser than "Normal", so normal stuff just floats
 export const BREAK_FORCE = { glue: 140, rope: 110, spring: 140, hinge: 180, motor: 220 };
@@ -132,9 +136,10 @@ export class Physics {
       if (sb.noCollide) {
         if (!ghostIndex.has(sb.noCollide)) ghostIndex.set(sb.noCollide, -(ghostIndex.size + 1));
         fx.filterGroupIndex = ghostIndex.get(sb.noCollide);
-      }
+      } else if (sb.rod) fx.filterGroupIndex = ROD_GROUP; // rods slide past each other, like bars on different layers
+      else if (sb.gear) fx.filterGroupIndex = GEAR_GROUP;
       switch (sb.kind) {
-        case 'circle': body.createFixture({ shape: new Circle(sb.r), ...fx }); break;
+        case 'circle': body.createFixture({ shape: new Circle(sb.gear ? sb.r + GEAR_PITCH / Math.PI * 0.8 : sb.r), ...fx }); break;
         case 'box': body.createFixture({ shape: new Box(sb.w / 2, sb.h / 2), ...fx }); break;
         case 'poly':
           for (const t of triangulate(sb.points)) {
@@ -160,6 +165,7 @@ export class Physics {
     for (const sj of scene.joints) {
       try { this.createJoint(sj); } catch (e) { console.warn('Skipping joint', sj, e); }
     }
+    this.meshGears();
 
     // A pin or motor lets its two shapes overlap. Shapes glued to either side count as part of that side,
     // so e.g. a windmill's glued-on second blade can turn past its tower instead of jamming against it.
@@ -171,6 +177,34 @@ export class Physics {
     for (const j of scene.joints) {
       if ((j.kind !== 'hinge' && j.kind !== 'motor') || !j.a || !j.b) continue;
       for (const x of clusterOf(j.a)) for (const y of clusterOf(j.b)) if (x !== y) this.passThrough.add(x < y ? `${x}|${y}` : `${y}|${x}`);
+    }
+
+    // 🦴 A rod passes through everything in its own linkage (the shapes joined to it by pins, and what they are
+    // mounted on), so a coupler can swing over the base without catching on it. It still hits everything else.
+    const links = new Map();
+    const dyn = (id) => { const sb = scene.bodies.find((b) => b.id === id); return sb && !sb.fixed; };
+    for (const j of scene.joints) {
+      if ((j.kind !== 'hinge' && j.kind !== 'motor') || !j.a || !j.b) continue;
+      for (const [x, y] of [[j.a, j.b], [j.b, j.a]]) { if (!links.has(x)) links.set(x, []); links.get(x).push(y); }
+    }
+    const seen = new Set();
+    for (const sb of scene.bodies) {
+      if (!sb.rod || seen.has(sb.id)) continue;
+      const members = new Set([sb.id]), todo = [sb.id];
+      while (todo.length && members.size < 80) {
+        const id = todo.pop();
+        for (const n of links.get(id) || []) {
+          if (members.has(n)) continue;
+          members.add(n);
+          if (dyn(n)) todo.push(n); // don't wander through fixed things into other machines
+        }
+      }
+      const list = [...members];
+      for (const r of list) {
+        if (!findRod(scene, r)) continue;
+        seen.add(r);
+        for (const o of list) if (o !== r) this.passThrough.add(r < o ? `${r}|${o}` : `${o}|${r}`);
+      }
     }
 
     // things wired to a "start" button wait until it is pressed
@@ -207,7 +241,7 @@ export class Physics {
     const j = this.jointsById.get(id), sj = j?.getUserData();
     if (!sj || sj.kind !== 'motor') return;
     j.enableMotor(!this.off.has(id));
-    j.setMotorSpeed((sj.speed ?? -6) * (this.flipped.has(id) ? -1 : 1));
+    j.setMotorSpeed((sj.speed ?? -6) * (this.flipped.has(id) ? -1 : 1) * (j.swapSign || 1));
     j.getBodyA().setAwake(true); j.getBodyB().setAwake(true);
   }
 
@@ -254,11 +288,16 @@ export class Physics {
     const pA = this.anchorPoint(sj.a, sj.la);
     const pB = this.anchorPoint(sj.b, sj.lb);
     let j;
+    // a gear's axle is built with the gear as the turning side (B), which the gear joint needs;
+    // if that means swapping the two sides, the motor's direction is swapped too
+    const isGear = (body) => body !== this.anchor && !!body.getUserData()?.gear;
+    const swap = (sj.kind === 'hinge' || sj.kind === 'motor') && isGear(A) && !isGear(B);
+    const [RA, RB] = swap ? [B, A] : [A, B], sign = swap ? -1 : 1;
     switch (sj.kind) {
       case 'hinge':
-        j = new RevoluteJoint({}, A, B, pA); break;
+        j = new RevoluteJoint({}, RA, RB, pA); break;
       case 'motor':
-        j = new RevoluteJoint({ enableMotor: true, motorSpeed: sj.speed ?? -6, maxMotorTorque: MOTOR_TORQUE }, A, B, pA); break;
+        j = new RevoluteJoint({ enableMotor: true, motorSpeed: (sj.speed ?? -6) * sign, maxMotorTorque: MOTOR_TORQUE }, RA, RB, pA); break;
       case 'glue':
         j = new WeldJoint({}, A, B, pA); break;
       case 'spring':
@@ -274,8 +313,58 @@ export class Physics {
       default: return;
     }
     j.setUserData(sj);
+    j.swapSign = sign;
     this.world.createJoint(j);
     this.jointsById.set(sj.id, j);
+  }
+
+  // ⚙️ Gears that touch each other (and each turn on a pin or motor) are linked, so turning one turns the other:
+  // the small one fast, the big one slowly, in opposite directions. Each gear also gets a tooth "phase" so the
+  // teeth drawn on the screen slot in between each other.
+  meshGears() {
+    this.gearLinks = [];
+    const axle = new Map();
+    for (const j of this.jointsById.values()) {
+      const sj = j.getUserData(), g = j.getBodyB();
+      if ((sj.kind === 'hinge' || sj.kind === 'motor') && g.getUserData()?.gear && !axle.has(g)) axle.set(g, j);
+    }
+    const gears = [...axle.keys()];
+    for (const g of gears) g.gearPhase = 0;
+    const phased = new Set();
+    for (let i = 0; i < gears.length; i++) {
+      for (let k = i + 1; k < gears.length; k++) {
+        const g1 = gears[i], g2 = gears[k], s1 = g1.getUserData(), s2 = g2.getUserData();
+        const c1 = g1.getPosition(), c2 = g2.getPosition(), d = Math.hypot(c2.x - c1.x, c2.y - c1.y);
+        if (Math.abs(d - (s1.r + s2.r)) > MESH_SLACK) continue;
+        const j1 = axle.get(g1), j2 = axle.get(g2);
+        if (j1.getBodyA() === g2 || j2.getBodyA() === g1) continue; // one is the other's axle
+        try {
+          const gj = this.world.createJoint(new GearJoint({}, g1, g2, j1, j2, s2.r / s1.r));
+          this.gearLinks.push({ gj, j1, j2 });
+        } catch (e) { console.warn('Gears could not mesh', e); continue; }
+        // line the teeth up: where gear 1 has a tooth, gear 2 needs a gap
+        let [a, b] = [g1, g2];
+        if (phased.has(b) && !phased.has(a)) [a, b] = [b, a];
+        if (phased.has(b)) continue;
+        const ta = a.getUserData().gear, tb = b.getUserData().gear, pa = (2 * Math.PI) / ta, pb = (2 * Math.PI) / tb;
+        const ca = a.getPosition(), cb = b.getPosition(), th = Math.atan2(cb.y - ca.y, cb.x - ca.x);
+        const frac = (v) => v - Math.floor(v);
+        const fa = frac((th - a.getAngle() - a.gearPhase) / pa), fb = frac(0.5 - fa);
+        b.gearPhase = th + Math.PI - b.getAngle() - fb * pb;
+        phased.add(a); phased.add(b);
+      }
+    }
+  }
+
+  // Before a pin goes away, let go of any gears linked through it (a gear joint can't outlive its axles).
+  dropGearsFor(joint) {
+    for (const l of this.gearLinks.filter((x) => x.j1 === joint || x.j2 === joint)) {
+      this.world.destroyJoint(l.gj);
+      this.gearLinks.splice(this.gearLinks.indexOf(l), 1);
+    }
+  }
+  dropGearsOnBody(body) {
+    for (let je = body.getJointList(); je; je = je.next) if (je.joint) this.dropGearsFor(je.joint);
   }
 
   setGravity(on) { this.world.setGravity({ x: 0, y: on ? -10 : 0 }); }
@@ -455,6 +544,7 @@ export class Physics {
           pieces.push([mid, a, m], [mid, m, b2]);
         }
       }
+      this.dropGearsOnBody(body);
       this.world.destroyBody(body);
       this.order.splice(i, 1);
       this.bodies.delete(sb.id);
@@ -478,20 +568,20 @@ export class Physics {
   }
 
   checkBreaks(dt) {
-    for (let j = this.world.getJointList(); j;) {
-      const next = j.getNext();
+    const snapped = [];
+    for (let j = this.world.getJointList(); j; j = j.getNext()) {
       const sj = j.getUserData();
-      if (sj?.breakable) {
-        const f = j.getReactionForce(1 / dt);
-        if (Math.hypot(f.x, f.y) > (BREAK_FORCE[sj.kind] ?? 150)) {
-          const at = j.getAnchorA();
-          const point = { x: at.x, y: at.y };
-          this.world.destroyJoint(j);
-          this.broken.add(sj.id);
-          this.onBreak?.(sj, point);
-        }
-      }
-      j = next;
+      if (!sj?.breakable) continue;
+      const f = j.getReactionForce(1 / dt);
+      if (Math.hypot(f.x, f.y) > (BREAK_FORCE[sj.kind] ?? 150)) snapped.push(j);
+    }
+    for (const j of snapped) {
+      const sj = j.getUserData(), at = j.getAnchorA();
+      const point = { x: at.x, y: at.y };
+      this.dropGearsFor(j);
+      this.world.destroyJoint(j);
+      this.broken.add(sj.id);
+      this.onBreak?.(sj, point);
     }
   }
 
@@ -501,6 +591,7 @@ export class Physics {
       const b = this.order[i];
       if (!b.isDynamic() || b.getPosition().y > -60) continue;
       if (this.mouseJoint && this.mouseJoint.getBodyB() === b) this.mouseJoint = null;
+      this.dropGearsOnBody(b);
       this.world.destroyBody(b);
       this.order.splice(i, 1);
       this.bodies.delete(b.getUserData().id);

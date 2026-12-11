@@ -44,6 +44,7 @@ export function render(ctx, canvas, cam, physics, state) {
   // a selected part is highlighted as a whole
   state.selGroup = state.mode === 'edit' && state.selectedId ? physics.bodies.get(state.selectedId)?.getUserData()?.group : null;
   if (state.trailsOn && state.trails.size) drawTrails(ctx, state.trails, px, state.time);
+  if (state.pens?.size) drawPens(ctx, state.pens, px);
 
   for (const body of physics.order) if (body.getUserData()?.kind === 'goal') drawGoal(ctx, body.getUserData(), px, state);
   for (const body of physics.order) if (body.getUserData()?.kind === 'wind') drawWind(ctx, body.getUserData(), px, state);
@@ -66,6 +67,12 @@ export function render(ctx, canvas, cam, physics, state) {
 
   if (state.mode === 'edit' && state.selectedId) {
     const body = physics.bodies.get(state.selectedId);
+    const sb = body?.getUserData();
+    if (sb?.rod && !sb.locked) { // end handles: drag to stretch or turn the rod
+      const h = (sb.w - sb.h) / 2;
+      ctx.fillStyle = '#4d96ff'; ctx.strokeStyle = '#fff'; ctx.lineWidth = 3 * px;
+      for (const x of [-h, h]) { const q = body.getWorldPoint({ x, y: 0 }); ctx.beginPath(); ctx.arc(q.x, q.y, 9 * px, 0, Math.PI * 2); ctx.fill(); ctx.stroke(); }
+    }
     const hp = body && handlePoint(body);
     if (hp) {
       ctx.fillStyle = '#4d96ff'; ctx.strokeStyle = '#fff'; ctx.lineWidth = 3 * px;
@@ -77,13 +84,74 @@ export function render(ctx, canvas, cam, physics, state) {
 // Where the resize dot sits for a selected ball or box (null for other shapes).
 export function handlePoint(body) {
   const sb = body.getUserData();
-  if (sb?.group) return null; // parts are resized as a whole only by taking them apart first
+  if (sb?.group || sb?.rod) return null; // parts are resized as a whole only by taking them apart first; rods keep their pins
   if (sb?.kind === 'circle') {
     const p = body.getPosition();
     return { x: p.x + sb.r * Math.SQRT1_2, y: p.y - sb.r * Math.SQRT1_2 };
   }
   if (['box', 'water', 'goal', 'wind'].includes(sb?.kind)) return body.getWorldPoint({ x: sb.w / 2, y: -sb.h / 2 });
   return null;
+}
+
+function drawPens(ctx, pens, px) {
+  ctx.lineCap = 'round'; ctx.lineJoin = 'round';
+  for (const t of pens.values()) {
+    if (t.points.length < 2) continue;
+    ctx.strokeStyle = darker(t.color); ctx.lineWidth = 3 * px; ctx.globalAlpha = 0.85;
+    ctx.beginPath(); ctx.moveTo(t.points[0].x, t.points[0].y);
+    for (const q of t.points) ctx.lineTo(q.x, q.y);
+    ctx.stroke();
+  }
+  ctx.globalAlpha = 1;
+}
+
+// A rod: a rounded bar with a hole at each end
+function drawRod(ctx, sb, px, selected) {
+  const half = sb.w / 2, r = sb.h / 2, hole = (sb.w - sb.h) / 2;
+  ctx.fillStyle = sb.color;
+  ctx.strokeStyle = selected ? '#1a1a2e' : darker(sb.color);
+  ctx.lineWidth = (selected ? 4 : 2) * px;
+  if (selected) ctx.setLineDash([8 * px, 6 * px]);
+  if (sb.material === 'glass') ctx.globalAlpha = 0.6;
+  ctx.beginPath();
+  ctx.moveTo(-half + r, -r); ctx.lineTo(half - r, -r); ctx.arc(half - r, 0, r, -Math.PI / 2, Math.PI / 2);
+  ctx.lineTo(-half + r, r); ctx.arc(-half + r, 0, r, Math.PI / 2, Math.PI * 1.5);
+  ctx.closePath(); ctx.fill(); ctx.stroke();
+  ctx.setLineDash([]); ctx.globalAlpha = 1;
+  ctx.fillStyle = 'rgba(0,0,0,0.25)';
+  for (const hx of [-hole, hole]) { ctx.beginPath(); ctx.arc(hx, 0, r * 0.42, 0, Math.PI * 2); ctx.fill(); }
+}
+
+// ⚙️ A gear: teeth all round (lined up with the gear it meshes with), a hub and spokes so you can see it turn
+function drawGear(ctx, sb, phase, px) {
+  const n = sb.gear, step = (2 * Math.PI) / n, m = 0.4 / Math.PI; // tooth size from the shared pitch
+  const tip = sb.r + m, root = sb.r - m * 1.15;
+  ctx.beginPath();
+  for (let k = 0; k < n; k++) {
+    const c = phase + k * step;
+    for (const [rad, da] of [[root, -0.3], [tip, -0.16], [tip, 0.16], [root, 0.3]]) {
+      const a = c + da * step, x = rad * Math.cos(a), y = rad * Math.sin(a);
+      if (k === 0 && da === -0.3) ctx.moveTo(x, y); else ctx.lineTo(x, y);
+    }
+    const a2 = c + 0.5 * step; ctx.lineTo(root * Math.cos(a2), root * Math.sin(a2));
+  }
+  ctx.closePath(); ctx.fill(); ctx.stroke();
+  ctx.setLineDash([]);
+  const hub = Math.min(0.28, sb.r * 0.35);
+  ctx.lineWidth = Math.max(2.5 * px, sb.r * 0.07);
+  for (let k = 0; k < 3; k++) { // spokes
+    const a = (k * 2 * Math.PI) / 3;
+    ctx.beginPath(); ctx.moveTo(hub * Math.cos(a), hub * Math.sin(a)); ctx.lineTo(root * 0.8 * Math.cos(a), root * 0.8 * Math.sin(a)); ctx.stroke();
+  }
+  ctx.lineWidth = 2 * px;
+  ctx.fillStyle = 'rgba(255,255,255,0.5)';
+  ctx.beginPath(); ctx.arc(0, 0, hub, 0, Math.PI * 2); ctx.fill(); ctx.stroke();
+}
+
+// The little ✏️ pen tip on a shape
+function drawPenTip(ctx, q, px) {
+  ctx.fillStyle = '#263238'; ctx.strokeStyle = '#fff'; ctx.lineWidth = 2 * px;
+  ctx.beginPath(); ctx.arc(q.x, q.y, 5 * px, 0, Math.PI * 2); ctx.fill(); ctx.stroke();
 }
 
 function drawTrails(ctx, trails, px, time) {
@@ -183,6 +251,15 @@ function drawBody(ctx, body, px, state) {
     const xs = sb.points.map((q) => q.x), ys = sb.points.map((q) => q.y);
     materialDetail(ctx, sb.material, { x: Math.min(...xs), y: Math.min(...ys), w: Math.max(...xs) - Math.min(...xs), h: Math.max(...ys) - Math.min(...ys) }, px);
     if (sb.fixed) drawPin(ctx, 0, 0, px);
+    if (sb.pen) drawPenTip(ctx, sb.pen, px);
+    ctx.restore();
+    return;
+  }
+
+  if (sb.rod) {
+    drawRod(ctx, sb, px, selected);
+    if (sb.fixed) drawPin(ctx, 0, 0, px);
+    if (sb.pen) drawPenTip(ctx, sb.pen, px);
     ctx.restore();
     return;
   }
@@ -196,7 +273,9 @@ function drawBody(ctx, body, px, state) {
     if (selected) ctx.setLineDash([8 * px, 6 * px]);
 
     if (sb.material === 'glass') ctx.globalAlpha = 0.6;
-    if (type === 'circle') {
+    if (type === 'circle' && sb.gear) {
+      drawGear(ctx, sb, body.gearPhase || 0, px);
+    } else if (type === 'circle') {
       const r = shape.m_radius, c = shape.m_p;
       ctx.beginPath(); ctx.arc(c.x, c.y, r, 0, Math.PI * 2); ctx.fill(); ctx.stroke();
       materialDetail(ctx, sb.material, { x: c.x - r, y: c.y - r, w: 2 * r, h: 2 * r }, px);
@@ -226,6 +305,7 @@ function drawBody(ctx, body, px, state) {
   }
 
   if (sb.fixed && sb.kind !== 'line') drawPin(ctx, 0, 0, px);
+  if (sb.pen) drawPenTip(ctx, sb.pen, px);
   ctx.restore();
 }
 
@@ -490,9 +570,9 @@ function drawJoint(ctx, j, px, state, physics) {
 
   if (state.mode === 'edit' && state.selectedJointId === sj.id) {
     ctx.fillStyle = 'rgba(77,150,255,0.35)';
-    for (const q of (sj.kind === 'spring' || sj.kind === 'rope') ? [a, b] : [a]) {
-      ctx.beginPath(); ctx.arc(q.x, q.y, 20 * px, 0, Math.PI * 2); ctx.fill();
-    }
+    const ends = sj.kind === 'glue' ? [physics.anchorPoint(sj.a, sj.la) || a, physics.anchorPoint(sj.b, sj.lb) || a]
+      : (sj.kind === 'spring' || sj.kind === 'rope') ? [a, b] : [a];
+    for (const q of ends) { ctx.beginPath(); ctx.arc(q.x, q.y, 20 * px, 0, Math.PI * 2); ctx.fill(); }
   }
 
   if (sj.breakable) ctx.setLineDash([6 * px, 4 * px]);
@@ -610,6 +690,22 @@ function drawPreview(ctx, pv, px) {
     }
   } else if (pv.kind === 'link') {
     ctx.beginPath(); ctx.moveTo(pv.a.x, pv.a.y); ctx.lineTo(pv.b.x, pv.b.y); ctx.stroke();
+  } else if (pv.kind === 'pinDrag') {
+    ctx.setLineDash([]);
+    ctx.fillStyle = 'rgba(77,150,255,0.35)';
+    ctx.beginPath(); ctx.arc(pv.p.x, pv.p.y, 18 * px, 0, Math.PI * 2); ctx.fill();
+    ctx.fillStyle = '#fff'; ctx.strokeStyle = '#263238'; ctx.lineWidth = 2.5 * px;
+    ctx.beginPath(); ctx.arc(pv.p.x, pv.p.y, 7 * px, 0, Math.PI * 2); ctx.fill(); ctx.stroke();
+  } else if (pv.kind === 'rod') {
+    ctx.setLineDash([]);
+    ctx.globalAlpha = 0.7; ctx.strokeStyle = pv.color; ctx.lineWidth = 0.3;
+    ctx.beginPath(); ctx.moveTo(pv.a.x, pv.a.y); ctx.lineTo(pv.b.x, pv.b.y); ctx.stroke();
+    ctx.globalAlpha = 1;
+    // show which ends will be pinned
+    for (const [q, on] of [[pv.a, pv.pinA], [pv.b, pv.pinB]]) {
+      ctx.fillStyle = on ? '#ffffff' : 'rgba(255,255,255,0.5)'; ctx.strokeStyle = on ? '#263238' : '#90a4ae'; ctx.lineWidth = 2 * px;
+      ctx.beginPath(); ctx.arc(q.x, q.y, (on ? 7 : 5) * px, 0, Math.PI * 2); ctx.fill(); ctx.stroke();
+    }
   }
   ctx.restore();
 }

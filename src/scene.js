@@ -44,6 +44,32 @@ export const circle = (x, y, r, material = 'normal', color = nextColor()) =>
 export const box = (x, y, w, h, material = 'normal', color = nextColor(), angle = 0) =>
   ({ id: uid(), kind: 'box', x, y, angle, w, h, fixed: false, material, color });
 
+// A gear: a ball with teeth. All gears share one tooth size, so the radius follows from the number of teeth
+// and any two gears can mesh. Gears that touch (and turn on a pin) drive each other.
+export const GEAR_PITCH = 0.4; // metres from one tooth to the next, along the edge
+export const gearRadius = (teeth) => (teeth * GEAR_PITCH) / (2 * Math.PI);
+export const gearTeethFor = (r) => Math.max(6, Math.min(80, Math.round((2 * Math.PI * r) / GEAR_PITCH)));
+export const gear = (x, y, teeth, material = 'normal', color = nextColor()) => ({ ...circle(x, y, gearRadius(teeth), material, color), gear: teeth });
+
+// A rod: a thin bar from (x1, y1) to (x2, y2) with a pin hole at each end (for linkages).
+// It is a box underneath (so everything that works on boxes works on rods), flagged `rod`.
+export const ROD_THICK = 0.3;
+export const rod = (x1, y1, x2, y2, material = 'normal', color = '#90a4ae', thick = ROD_THICK) => {
+  const len = Math.hypot(x2 - x1, y2 - y1);
+  return { ...box((x1 + x2) / 2, (y1 + y2) / 2, len + thick, thick, material, color, Math.atan2(y2 - y1, x2 - x1)), rod: true };
+};
+// The two pin holes of a rod, in the rod's own coordinates.
+export const rodEnds = (sb) => { const h = (sb.w - sb.h) / 2; return [{ x: -h, y: 0 }, { x: h, y: 0 }]; };
+// Where a point in the world is on a body (scene data, not the physics body).
+export const toLocal = (sb, p) => {
+  const c = Math.cos(-(sb.angle || 0)), s = Math.sin(-(sb.angle || 0)), dx = p.x - sb.x, dy = p.y - sb.y;
+  return { x: dx * c - dy * s, y: dx * s + dy * c };
+};
+export const toWorld = (sb, q) => {
+  const c = Math.cos(sb.angle || 0), s = Math.sin(sb.angle || 0);
+  return { x: sb.x + q.x * c - q.y * s, y: sb.y + q.x * s + q.y * c };
+};
+
 export const line = (x, y, points, color = '#8d6e63') =>
   ({ id: uid(), kind: 'line', x, y, angle: 0, points, fixed: true, material: 'normal', color });
 
