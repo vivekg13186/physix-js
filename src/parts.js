@@ -379,7 +379,7 @@ export function copyPieces(scene, ids, dx, dy) {
     .filter((j) => (j.a ? idSet.has(j.a) : true) && (j.b ? idSet.has(j.b) : true) && (j.a || j.b))
     .map((j) => ({ ...JSON.parse(JSON.stringify(j)), id: uid(), locked: undefined,
       a: j.a ? map.get(j.a) : null, b: j.b ? map.get(j.b) : null,
-      la: j.a ? j.la : moveWorld(j.la), lb: j.b ? j.lb : moveWorld(j.lb) }));
+      la: j.a ? j.la : moveWorld(j.la), lb: j.b ? j.lb : moveWorld(j.lb), ...(j.p ? { p: moveWorld(j.p) } : {}) }));
   const jointMap = new Map(scene.joints.map((j, i) => [j.id, null]));
   const keptJoints = scene.joints.filter((j) => (j.a ? idSet.has(j.a) : true) && (j.b ? idSet.has(j.b) : true) && (j.a || j.b));
   keptJoints.forEach((j, i) => jointMap.set(j.id, joints[i].id));

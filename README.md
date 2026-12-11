@@ -30,9 +30,21 @@ The first time, the start page offers the two-minute **tour**. Old "My worlds" s
 **The editor** is laid out so the world gets the room:
 - **Top bar:** 🏠 back to the start page, the project's name (click to rename), Undo / Redo, **Play** / **Stop**,
   **View** (switches), **Share**, and the side-panel button. The browser's Back button also goes to the start page.
-- **Left bar:** tools in groups – Move, Select, **Shapes**, **Connect**, **Machines**, **Zones**, **Logic**, Erase.
-  A group opens a small panel listing its tools with what they do and their key. The group's button shows the tool in use.
-- **Side panel (right):** **Stuff** (what things are made of) and the **Inspector**. It sits beside the world on wide screens,
+- **Left bar:** tools in categories. A category opens a small panel listing its tools with what they do and their key;
+  its button shows the tool in use.
+
+  | Category | What's in it |
+  |---|---|
+  | Shapes | Ball, Box, Circle (a round peg that stays put), Triangle, Draw |
+  | Structures | Wall, Platform (both stay put, made of wood), Ramp |
+  | Mechanical | Gear, Pulley, Lever, Spring, Pin, Rope, Rod, Glue, Pen |
+  | Vehicles | Car, Wheel, Motor, Rocket |
+  | Forces | Magnet, Wind, Water, and a Gravity switch for the whole world |
+  | Materials | Normal, Wood, Metal, Rubber, Ice, Bouncy, Heavy, Light, Sticky, Glass, Magnet |
+  | Game | Goal, Star, Button, Wire |
+
+  plus Move, Select, Parts (ready-made machines) and Erase.
+- **Side panel (right):** **Properties** (of the selected thing – see below) and the **Inspector**. It sits beside the world on wide screens,
   floats over it on tablets and slides up from the bottom on phones.
 - **View menu:** slow motion, motion trails, show forces, gravity, snap to grid, sound, the panels, and the tour.
 - A bar of actions appears at the top of the world for whatever is selected (Stuck, Follow, Hero, Graph, Gear, Pen, Turn, Copy, Delete…).
@@ -60,7 +72,41 @@ The first time, the start page offers the two-minute **tour**. Old "My worlds" s
 | 🎯 Goal / ⭐ Star | Make your own challenges: bring the 👑 hero (or anything, if there's no hero) into the goal; stars are bonus |
 | 🧽 Erase | Tap or swipe to delete. A swipe that starts on a joint only erases joints, so the shapes under it stay |
 
-**Stuff** (side panel): pick one before drawing, or select shapes and tap one to change them.
+**Materials** (left bar): pick one before drawing, or select shapes and pick one to change them.
+
+**Properties** (side panel, or *Properties* in the bar above a selected thing) – exact physics for each object:
+
+| Property | Example | What it does |
+|---|---|---|
+| X / Y | 2 m, 6 m | where it is (several picked: moves them all together) |
+| Angle | 30° | how far it is turned |
+| Width / Height, Radius, Teeth | 3 m × 0.5 m | its size (a gear's size comes from its teeth) |
+| Mass | 2 kg | how heavy it is; typing a mass sets the density |
+| Density | 500 kg/m³ | water is 1000: below floats, above sinks |
+| Friction | 0.3 | 0 slides like ice, 1 grips |
+| Bounciness (restitution) | 0.8 | 0 lands with a thud, 1 bounces back as high |
+| Gravity scale | 1.0 | 1 normal, 0 floats in the air, below 0 falls up |
+| Start speed → / ↑ | 0 m/s | how fast it is already moving when you press Play |
+
+Values you haven't changed come from the material (shown next to them); a dot marks your own values and
+*Reset* goes back to the material. Picking a new material replaces your own density, friction and bounciness.
+With several things picked (Select), a change goes to all of them. Physix is flat, so mass is density × area as if
+every shape were 1 mm thick.
+
+Select a **joint** (✋ tap it) to tune it in Properties:
+
+| Joint | Settings |
+|---|---|
+| Spring | stiffness (bounces per second), damping (0 keeps bouncing, 1 stops at once), rest length |
+| Rope | length |
+| Motor | speed (rpm), direction, strength |
+| Rocket | power |
+| Pin, glue, spring, rope | Breakable |
+
+**New tools:** *Gear* taps a gear onto a pin (next to another gear it snaps into mesh; drag for a bigger one).
+*Pulley*: tap the first thing, then where the wheel hangs, then the second thing – the heavier side goes down.
+*Lever*: drag to draw a plank; it tips on a pivot under its middle. *Wheel*: tap on a shape to put a wheel there on an axle.
+*Car* drops a ready car; *Magnet* places a magnet block; *Wall* and *Platform* stay put.
 
 | Stuff | |
 |---|---|
@@ -146,7 +192,7 @@ The 🌳 Inspector shows each gear's teeth and how fast it turns; Checks warns a
 **✏️ Pen:** pick the ✏️ Pen tool (`K`) and tap a shape where the pen should go (or select a shape and press ✏️ Pen in its bar). While playing, that spot draws its path (cleared on Stop).
 On a coupler you get a *coupler curve*; on the Strandbeest's foot you see its flat step and lift.
 
-**Keys:** `M` Move · `S` Select · `B` Box · `D` Draw · `L` Rod · `K` Pen · `P` Parts · `T` Star · `N` Button · `X` Wire · `E` Erase · `R` Rocket · `W` Water · `G` Goal · `V` Wind · `I` 🌳 Inspector · the old number keys still work (`1` Move, `2` Ball, `3` Box, `4` Draw, `5` Ramp … `0` Rope) · arrow keys nudge (Shift = more) · hold `Alt` to place without snapping · `Space` play/pause · `Esc` stop · `Ctrl+Z` / `Ctrl+Shift+Z` undo/redo · `Delete` removes the selected shape · mouse wheel zooms · right-drag pans.
+**Keys:** `M` Move · `S` Select · `B` Box · `A` Triangle · `D` Draw · `F` Platform · `C` Gear · `O` Pulley · `J` Lever · `H` Wheel · `Z` Magnet · `L` Rod · `K` Pen · `P` Parts · `T` Star · `N` Button · `X` Wire · `E` Erase · `R` Rocket · `W` Water · `G` Goal · `V` Wind · `I` 🌳 Inspector · the old number keys still work (`1` Move, `2` Ball, `3` Box, `4` Draw, `5` Ramp … `0` Rope) · arrow keys nudge (Shift = more) · hold `Alt` to place without snapping · `Space` play/pause · `Esc` stop · `Ctrl+Z` / `Ctrl+Shift+Z` undo/redo · `Delete` removes the selected shape · mouse wheel zooms · right-drag pans.
 
 **🔗 Share:** turns the whole world into a link and a QR code. A friend opens the link (or scans the code) and gets
 your world or challenge exactly as you built it. No server or account needed: the world is packed inside the link.
@@ -172,6 +218,7 @@ src/challenges.js  Stars, goals, winning, best scores
 src/tutorial.js    The tour (waits for each step) + pointing at buttons inside tool groups
 src/learn.js       Speed/height graph and the Forces view
 src/tree.js        🌳 Inspector: tree of shapes and constraints, details, live values, Checks
+src/props.js       Properties panel: position, angle, size, mass, density, friction, bounciness, gravity scale, start speed, joint settings
 src/worlds.js      Share links + QR codes, opening shared links, installing as an app
 src/scene.js       Scene model (plain JSON), materials, example worlds
 src/levels.js      Challenge levels
@@ -184,7 +231,7 @@ src/gallery.js     (old "My worlds" storage – no longer used; safe to delete)
 src/sound.js       Synthesized sound effects (Web Audio, no sound files)
 src/vendor/        qrcode-generator (MIT, Kazuhiko Arase)
 public/            App icons, manifest and service worker (offline support)
-tests/regress.py   End-to-end test suite (142 checks)
+tests/regress.py   End-to-end test suite (177 checks)
 tests/devices.py   Layout check on iPad and iPhone sizes (no overflow, touch targets ≥ 44 px, touch works)
 ```
 
@@ -199,7 +246,7 @@ message). Things that fall off the edge of the world are removed while playing a
 `tests/regress.py` drives the real app in a browser and checks every feature: the start page, projects (autosave,
 rename, duplicate, delete, reopen, files), the Back button, guides and the tour, all tools, undo/redo, Play/Stop,
 the inspector, water, breaking joints, buttons and wires, all eight challenges (not winnable by doing nothing, winnable
-with the intended trick), blocked tools, the tutorial, graph and forces, every material and wind, all parts and group moves/copies, selecting several things and saving your own parts, snapping, lining up and arrow keys, shortcut keys, the Inspector and its checks, rods and linkages (hand-built and ready-made), pens, moving pins, rope ends and rod ends, gears (hand-made and ready-made, speeds and directions), share links, pinch-zoom, smooth camera,
+with the intended trick), blocked tools, the tutorial, graph and forces, every material and wind, all parts and group moves/copies, selecting several things and saving your own parts, snapping, lining up and arrow keys, shortcut keys, the Inspector and its checks, rods and linkages (hand-built and ready-made), pens, moving pins, rope ends and rod ends, gears (hand-made and ready-made, speeds and directions), the categories and every new tool (pulley, lever, wheel, gear, wall, platform, triangle, circle, magnet, car), the Properties panel (position, angle, size, joint settings, mass, density, friction, bounciness, gravity scale, start speed), share links, pinch-zoom, smooth camera,
 limits, and every button.
 
 ```bash

@@ -52,7 +52,7 @@ export const worldFromHash = (hash = location.hash) => {
 const BODY_KINDS = new Set(['ground', 'circle', 'box', 'poly', 'line', 'water', 'goal', 'star', 'button', 'wind']);
 const WIND = new Set(['left', 'right', 'up', 'down']);
 const ACTIONS = new Set(['start', 'stop', 'flip']);
-const JOINT_KINDS = new Set(['hinge', 'motor', 'glue', 'spring', 'rope']);
+const JOINT_KINDS = new Set(['hinge', 'motor', 'glue', 'spring', 'rope', 'pulley']);
 const num = (v, lo, hi, def = 0) => (Number.isFinite(v) ? Math.min(hi, Math.max(lo, v)) : def);
 const pt = (p) => ({ x: num(p?.x, -2000, 2000), y: num(p?.y, -2000, 2000) });
 const id = (v) => String(v ?? '').slice(0, 40);
@@ -81,6 +81,9 @@ export function sanitizeScene(raw) {
     }
     if (b.kind === 'button') { sb.w = 1.2; sb.h = 0.4; sb.action = ACTIONS.has(b.action) ? b.action : 'start'; }
     if (b.kind === 'box' && b.rod) sb.rod = true;
+    for (const [k, lo, hi] of [['density', 0.01, 20], ['friction', 0, 2], ['restitution', 0, 1], ['gravityScale', -5, 5], ['vx', -100, 100], ['vy', -100, 100]]) {
+      if (typeof b[k] === 'number' && Number.isFinite(b[k])) sb[k] = num(b[k], lo, hi, 0);
+    }
     if (b.kind === 'circle' && b.gear) sb.gear = Math.round(num(b.gear, 6, 80, 12));
     if (b.pen && typeof b.pen === 'object') sb.pen = pt(b.pen);
     if (b.hero) sb.hero = true;
@@ -98,7 +101,12 @@ export function sanitizeScene(raw) {
     const a = ref(j.a), b = ref(j.b);
     if (a === undefined || b === undefined) continue;
     const sj = { id: id(j.id), kind: j.kind, a, la: pt(j.la), b, lb: pt(j.lb) };
-    if (j.kind === 'motor') sj.speed = num(j.speed, -50, 50, -6);
+    if (j.kind === 'motor') sj.speed = num(j.speed, -110, 110, -6);
+    if (j.kind === 'motor' && typeof j.torque === 'number') sj.torque = num(j.torque, 1, 100000, 600);
+    if (j.kind === 'spring' && typeof j.stiffness === 'number') sj.stiffness = num(j.stiffness, 0.1, 30, 2.5);
+    if (j.kind === 'spring' && typeof j.damping === 'number') sj.damping = num(j.damping, 0, 1, 0.15);
+    if ((j.kind === 'spring' || j.kind === 'rope') && typeof j.length === 'number') sj.length = num(j.length, 0.05, 100, 1);
+    if (j.kind === 'pulley') { if (!a || !b) continue; sj.p = pt(j.p); sj.r = num(j.r, 0.1, 3, 0.35); }
     if (j.breakable) sj.breakable = true;
     if (j.locked) sj.locked = true;
     joints.push(sj);

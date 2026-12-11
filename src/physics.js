@@ -3,19 +3,20 @@
 // (rockets, water, breakable joints) and answers hit-test questions.
 import {
   World, Circle, Box, Chain, Polygon,
-  RevoluteJoint, WeldJoint, DistanceJoint, RopeJoint, MouseJoint, GearJoint,
+  RevoluteJoint, WeldJoint, DistanceJoint, RopeJoint, MouseJoint, GearJoint, PulleyJoint,
 } from 'planck';
 import { MATERIALS, WIND_DIRS, GEAR_PITCH } from './scene.js';
 import { triangulate, signedArea, centroid } from './geometry.js';
 
 export const MOTOR_TORQUE = 600;
+export const SPRING = { stiffness: 2.5, damping: 0.15 };
 const ROD_GROUP = -30000;
 const GEAR_GROUP = -30001; // gears never bump into each other: meshing gears are linked by a gear joint instead
 const MESH_SLACK = 0.15;   // how far from a perfect fit two gears may sit and still mesh
 const findRod = (scene, id) => scene.bodies.some((b) => b.id === id && b.rod);
 export const SENSOR_KINDS = new Set(['water', 'goal', 'star', 'button', 'wind']);
 const WATER_DENSITY = 1.2;  // a bit denser than "Normal", so normal stuff just floats
-export const BREAK_FORCE = { glue: 140, rope: 110, spring: 140, hinge: 180, motor: 220 };
+export const BREAK_FORCE = { glue: 140, rope: 110, spring: 140, hinge: 180, motor: 220, pulley: 200 };
 const SHATTER_SPEED = 7;      // glass breaks when it hits something this hard (m/s change)
 const MAGNET_RANGE = 7;       // metres
 const MAGNET_PULL = 45;       // pull at 1 m, as acceleration of the attracted thing (m/s²)
@@ -23,6 +24,12 @@ const WIND_SPEED = 6;         // m/s: wind pushes things until they move this fa
 const WIND_GRIP = 1.5;        // how hard it pushes per metre of the object's size per m/s of difference
 const MAX_STICKS = 150;
 const mat = (b) => MATERIALS[b.getUserData()?.material] || MATERIALS.normal;
+// A shape's own density, friction and bounciness (set in the Properties panel) win over its material's.
+export const propsOf = (sb) => {
+  const m = MATERIALS[sb.material] || MATERIALS.normal;
+  return { density: sb.density ?? m.density, friction: sb.friction ?? m.friction, restitution: sb.restitution ?? m.restitution };
+};
+const densityOf = (b) => propsOf(b.getUserData() || {}).density;
 export const rocketForce = (mass) => 15 * mass; // 1.5× its own weight: enough to lift off
 
 export class Physics {
@@ -132,7 +139,8 @@ export class Physics {
         angle: sb.angle || 0,
       });
       const m = MATERIALS[sb.material] || MATERIALS.normal;
-      const fx = { density: m.density, friction: m.friction, restitution: m.restitution };
+      const own = propsOf(sb);
+      const fx = { density: own.density, friction: own.friction, restitution: own.restitution };
       if (sb.noCollide) {
         if (!ghostIndex.has(sb.noCollide)) ghostIndex.set(sb.noCollide, -(ghostIndex.size + 1));
         fx.filterGroupIndex = ghostIndex.get(sb.noCollide);
@@ -155,6 +163,10 @@ export class Physics {
         case 'button': body.createFixture({ shape: new Box(0.6, 0.25, { x: 0, y: 0.05 }), isSensor: true }); break;
       }
       body.setUserData(sb);
+      if (body.isDynamic()) {
+        if (sb.gravityScale != null) body.setGravityScale(sb.gravityScale);
+        if (sb.vx || sb.vy) body.setLinearVelocity({ x: sb.vx || 0, y: sb.vy || 0 }); // starts moving when you press Play
+      }
       this.bodies.set(sb.id, body);
       this.order.push(body);
     }
@@ -297,16 +309,25 @@ export class Physics {
       case 'hinge':
         j = new RevoluteJoint({}, RA, RB, pA); break;
       case 'motor':
-        j = new RevoluteJoint({ enableMotor: true, motorSpeed: (sj.speed ?? -6) * sign, maxMotorTorque: MOTOR_TORQUE }, RA, RB, pA); break;
+        j = new RevoluteJoint({ enableMotor: true, motorSpeed: (sj.speed ?? -6) * sign, maxMotorTorque: sj.torque ?? MOTOR_TORQUE }, RA, RB, pA); break;
       case 'glue':
         j = new WeldJoint({}, A, B, pA); break;
-      case 'spring':
-        j = new DistanceJoint({ frequencyHz: 2.5, dampingRatio: 0.15, collideConnected: true }, A, B, pA, pB); break;
+      case 'spring': // stiffness = how many times a second it bounces; damping 0 = bounces forever, 1 = no bounce
+        j = new DistanceJoint({ frequencyHz: sj.stiffness ?? SPRING.stiffness, dampingRatio: sj.damping ?? SPRING.damping, collideConnected: true }, A, B, pA, pB);
+        if (sj.length != null) j.setLength(Math.max(0.05, sj.length));
+        break;
+      case 'pulley': {
+        // the rope goes up from each thing to its side of the wheel
+        const w = sj.p || { x: (pA.x + pB.x) / 2, y: Math.max(pA.y, pB.y) + 3 }, r = sj.r ?? 0.35, left = pA.x <= pB.x;
+        const gA = { x: w.x + (left ? -r : r), y: w.y }, gB = { x: w.x + (left ? r : -r), y: w.y };
+        j = new PulleyJoint({ collideConnected: true }, A, B, gA, gB, pA, pB, 1);
+        break;
+      }
       case 'rope': {
         const len = Math.hypot(pA.x - pB.x, pA.y - pB.y);
         j = new RopeJoint({
           bodyA: A, bodyB: B, collideConnected: true,
-          localAnchorA: A.getLocalPoint(pA), localAnchorB: B.getLocalPoint(pB), maxLength: len,
+          localAnchorA: A.getLocalPoint(pA), localAnchorB: B.getLocalPoint(pB), maxLength: Math.max(0.05, sj.length ?? len),
         });
         break;
       }
@@ -451,7 +472,8 @@ export class Physics {
           if (A < 1e-6) continue;
           const c = centroid(wet);
           totalArea += A;
-          if (g > 0) { b.applyForce({ x: 0, y: WATER_DENSITY * A * g }, c, true); this.logForce(b, 'water', { x: 0, y: WATER_DENSITY * A * g }); }
+          const gb = g * b.getGravityScale(); // no gravity, no floating
+          if (gb > 0) { b.applyForce({ x: 0, y: WATER_DENSITY * A * gb }, c, true); this.logForce(b, 'water', { x: 0, y: WATER_DENSITY * A * gb }); }
           // drag acts on the middle of the body, so a rocket doesn't flip boats over
           const v = b.getLinearVelocity(), k = 1.6 * WATER_DENSITY * A;
           b.applyForceToCenter({ x: -v.x * k, y: -v.y * k }, true);
@@ -473,7 +495,7 @@ export class Physics {
         if (Math.abs(p.x - w.x) > w.w / 2 || Math.abs(p.y - w.y) > w.h / 2) continue;
         // like real wind: push only until the thing moves along with the wind
         const d = WIND_DIRS[w.dir] || WIND_DIRS.right, v = b.getLinearVelocity();
-        const size = Math.sqrt(b.getMass() / mat(b).density);
+        const size = Math.sqrt(b.getMass() / densityOf(b));
         const push = WIND_GRIP * size * Math.max(0, WIND_SPEED - (v.x * d.x + v.y * d.y));
         const f = { x: d.x * push, y: d.y * push };
         b.applyForceToCenter(f, true);
@@ -629,7 +651,11 @@ export class Physics {
       if (!sj || sj.locked) continue;
       let a = j.getAnchorA(), b = j.getAnchorB();
       if (sj.kind === 'glue') { a = this.anchorPoint(sj.a, sj.la) || a; b = this.anchorPoint(sj.b, sj.lb) || a; }
-      const d = (sj.kind === 'spring' || sj.kind === 'rope' || sj.kind === 'glue') ? distToSegment(p, a, b) : Math.hypot(p.x - a.x, p.y - a.y);
+      let d = (sj.kind === 'spring' || sj.kind === 'rope' || sj.kind === 'glue') ? distToSegment(p, a, b) : Math.hypot(p.x - a.x, p.y - a.y);
+      if (sj.kind === 'pulley') {
+        const gA = j.getGroundAnchorA(), gB = j.getGroundAnchorB();
+        d = Math.min(distToSegment(p, a, gA), distToSegment(p, b, gB), Math.max(0, Math.hypot(p.x - sj.p.x, p.y - sj.p.y) - (sj.r ?? 0.35)));
+      }
       if (d < bestD) { best = j; bestD = d; }
     }
     return best;

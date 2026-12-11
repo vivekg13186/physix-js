@@ -343,3 +343,38 @@ body.screen-editor #toast { display: none; }
   .icon-btn { width: 42px; }
   .tb-left, .tb-center, .tb-right { gap: 0; }
 }
+
+/* Materials flyout: two columns of swatches; the group button shows the current material */
+.flyout.two-col { width: 420px; display: grid; grid-template-columns: 1fr 1fr; gap: 2px; }
+.flyout.two-col .fly-title { grid-column: 1 / -1; }
+.flyout .tool .sw { grid-row: 1 / 3; width: 22px; height: 22px; border-radius: 6px; box-shadow: inset 0 0 0 1px rgba(0,0,0,.12); }
+.tool-group .sw-ic { width: 22px; height: 22px; border-radius: 6px; box-shadow: inset 0 0 0 1px rgba(0,0,0,.15); }
+.flyout .tool.action.toggle { grid-template-columns: 30px 1fr auto; }
+.flyout .tool.action.toggle::after { content: ''; grid-column: 3; grid-row: 1; width: 30px; height: 18px; border-radius: 9px;
+  background: radial-gradient(circle at 9px 50%, #fff 0 6px, transparent 6.5px), #cfd6e0; }
+.flyout .tool.action.toggle.on::after { background: radial-gradient(circle at 21px 50%, #fff 0 6px, transparent 6.5px), var(--accent); }
+@media (max-width: 600px) { .flyout.two-col { width: min(420px, calc(100vw - 76px)); grid-template-columns: 1fr; } }
+
+/* Properties panel */
+.props-head { display: flex; align-items: baseline; gap: 8px; margin-bottom: 6px; font-size: 15px; }
+#props .sec { margin: 12px 0 4px; font-weight: 700; color: var(--faint); font-size: 11px; text-transform: uppercase; letter-spacing: .05em; }
+#props .prop { display: grid; grid-template-columns: 1fr auto; align-items: center; gap: 4px 8px; padding: 4px 0; }
+#props .prop.has-slider input[type=range] { grid-column: 1 / -1; grid-row: 2; width: 100%; accent-color: var(--accent); }
+#props .prop label { color: var(--muted); font-weight: 550; }
+#props .prop select { font: 13px var(--font); padding: 4px 6px; border: 1px solid var(--line); border-radius: 6px; max-width: 130px; }
+#props .num { display: inline-flex; align-items: center; gap: 4px; }
+#props .num input { width: 84px; font: 600 13px var(--font); padding: 4px 6px; border: 1px solid var(--line); border-radius: 6px; text-align: right; font-variant-numeric: tabular-nums; }
+#props .num em { font-style: normal; color: var(--faint); font-size: 11.5px; min-width: 34px; }
+#props .own { color: var(--accent); font-size: 9px; vertical-align: middle; }
+#props .from, .props-head .from { color: var(--faint); font-size: 11px; font-weight: 500; }
+#props .note { color: var(--muted); font-size: 12px; padding: 2px 0 4px; }
+#props .check { display: flex; align-items: center; gap: 8px; padding: 8px 0 4px; font-weight: 550; color: var(--muted); }
+.props-foot { padding: 8px 0 4px; }
+.props-foot .text-btn { border: 1px solid var(--line); height: 34px; }
+#props .panel-help { margin-top: 10px; }
+/* phones: eleven groups fit without scrolling */
+@media (max-width: 600px) and (min-height: 481px) {
+  #toolbar { gap: 2px; padding: 6px 5px; }
+  .tool-group { min-height: 46px; padding: 4px 2px; gap: 2px; }
+  .tb-gap { margin: 2px 8px; }
+}

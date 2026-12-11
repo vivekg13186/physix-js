@@ -12,7 +12,7 @@ const STEPS = [
   { text: 'Now tap high up in the sky to make a ball.', target: null, done: () => count('circle') >= 1 },
   { text: 'Press Play and watch it fall!', target: '#btn-play', done: () => state.mode === 'run' },
   { text: 'Press Stop – everything jumps back to where it started.', target: '#btn-stop', done: () => state.mode === 'edit' },
-  { text: 'Open Shapes again, pick Ramp, and draw a slide under your ball.', target: '[data-tool="pen"]', done: () => count('line') >= 1 },
+  { text: 'Open Structures, pick Ramp, and draw a slide under your ball.', target: '[data-tool="pen"]', done: () => count('line') >= 1 },
   { text: 'Press Play again – watch it roll down your slide!', target: '#btn-play', done: () => state.mode === 'run' },
   { text: "You're a builder! Your project saves itself. The start page (top left) has Challenges and more guides.", target: '#btn-home', final: true },
 ];

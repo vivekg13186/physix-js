@@ -8,7 +8,7 @@ const KIND = {
   circle: ['⚽', 'Ball'], box: ['📦', 'Box'], poly: ['🖍️', 'Shape'], line: ['🛝', 'Ramp'], ground: ['🟩', 'Ground'],
   water: ['💧', 'Water'], wind: ['🌬️', 'Wind'], goal: ['🎯', 'Goal'], star: ['⭐', 'Star'], button: ['🔘', 'Button'],
 };
-const JOINT = { hinge: ['📍', 'Pin'], motor: ['⚙️', 'Motor'], glue: ['🧴', 'Glue'], spring: ['🌀', 'Spring'], rope: ['🪢', 'Rope'] };
+const JOINT = { hinge: ['📍', 'Pin'], motor: ['⚙️', 'Motor'], glue: ['🧴', 'Glue'], spring: ['🌀', 'Spring'], rope: ['🪢', 'Rope'], pulley: ['🛞', 'Pulley'] };
 const short = (id) => `#${String(id).slice(-3)}`;
 const kindOf = (b) => (b.rod ? ['🦴', 'Rod'] : b.gear ? ['⚙️', 'Gear'] : KIND[b.kind] || ['❔', b.kind]);
 const bodyName = (b) => (b ? `${kindOf(b)[0]} ${kindOf(b)[1]} ${short(b.id)}` : '🌌 background');

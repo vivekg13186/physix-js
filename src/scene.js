@@ -1,16 +1,18 @@
 // Scene model: plain JSON, the single source of truth.
 // The physics world is always rebuilt from this, so "Stop" can restore the setup exactly.
 
+// density: Box2D kg per m² (shown as kg/m³ × 1000 in the Properties panel – water is 1.0, so lighter things float)
 export const MATERIALS = {
   normal: { label: 'Normal', icon: '🧱', density: 1.0, friction: 0.5, restitution: 0.15 },
+  wood:   { label: 'Wood',   icon: '🪵', density: 0.6, friction: 0.6, restitution: 0.2, color: '#c08a55' },
+  metal:  { label: 'Metal',  icon: '🔩', density: 4.0, friction: 0.4, restitution: 0.1, color: '#9e9e9e', magnetic: true },
+  rubber: { label: 'Rubber', icon: '🛞', density: 1.1, friction: 1.0, restitution: 0.6, color: '#455a64' },
+  ice:    { label: 'Ice',    icon: '🧊', density: 0.9, friction: 0.0, restitution: 0.05 },
   bouncy: { label: 'Bouncy', icon: '🏀', density: 0.8, friction: 0.4, restitution: 0.85 },
-  ice:    { label: 'Slippy', icon: '🧊', density: 0.9, friction: 0.0, restitution: 0.05 },
   heavy:  { label: 'Heavy',  icon: '🪨', density: 6.0, friction: 0.7, restitution: 0.05 },
   light:  { label: 'Light',  icon: '🎈', density: 0.15, friction: 0.4, restitution: 0.3 },
-  rubber: { label: 'Rubber', icon: '🛞', density: 1.1, friction: 1.0, restitution: 0.6, color: '#455a64' },
   sticky: { label: 'Sticky', icon: '🍯', density: 1.0, friction: 0.9, restitution: 0.0, color: '#ffb300', sticky: true },
   glass:  { label: 'Glass',  icon: '🪟', density: 2.5, friction: 0.3, restitution: 0.1, color: '#81d4fa', fragile: true },
-  metal:  { label: 'Metal',  icon: '🔩', density: 4.0, friction: 0.4, restitution: 0.1, color: '#9e9e9e', magnetic: true },
   magnet: { label: 'Magnet', icon: '🧲', density: 3.0, friction: 0.6, restitution: 0.1, color: '#e53935', magnetic: true, magnet: true },
 };
 export const WIND_DIRS = { right: { x: 1, y: 0 }, left: { x: -1, y: 0 }, up: { x: 0, y: 1 }, down: { x: 0, y: -1 } };

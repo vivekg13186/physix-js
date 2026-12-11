@@ -3,7 +3,7 @@ import * as sound from './sound.js';
 import { strokeToShape } from './geometry.js';
 import { SENSOR_KINDS } from './physics.js';
 import { handlePoint } from './render.js';
-import { MATERIALS, box, button, circle, gearRadius, gearTeethFor, goal, joint, line, nextColor, poly, rocket, rod, rodEnds, star, toLocal, toWorld, water, windZone, wire } from './scene.js';
+import { MATERIALS, box, button, circle, gear, gearRadius, gearTeethFor, goal, joint, line, nextColor, poly, rocket, rod, rodEnds, star, toLocal, toWorld, uid, water, windZone, wire } from './scene.js';
 import { LIMITS, LIMIT_MSG, cam, canvas, commit, findBody, findJoint, findRocket, findWire, flash, groupOf, physics, pruneWires, rebuild, removeBody, roomFor, save, state, transformPieces, updateUI } from './app.js';
 import { buildPart } from './parts.js';
 import { showParts } from './ui.js';
@@ -135,11 +135,15 @@ export function onDown(e) {
         if (j) {
           const sj = j.getUserData();
           let end = 'pin', fixedEnd = null;
-          if (sj.kind === 'spring' || sj.kind === 'rope' || sj.kind === 'glue') {
+          if (sj.kind === 'spring' || sj.kind === 'rope' || sj.kind === 'glue' || sj.kind === 'pulley') {
             const pa = physics.anchorPoint(sj.a, sj.la), pb = physics.anchorPoint(sj.b, sj.lb);
             const da = Math.hypot(p.x - pa.x, p.y - pa.y), db = Math.hypot(p.x - pb.x, p.y - pb.y);
             end = Math.min(da, db) < jointTolerance() ? (da <= db ? 'a' : 'b') : null;
             fixedEnd = end === 'a' ? pb : pa;
+            if (sj.kind === 'pulley') {
+              fixedEnd = sj.p;
+              if (Math.hypot(p.x - sj.p.x, p.y - sj.p.y) < (sj.r ?? 0.35) + jointTolerance() * 0.5) end = 'wheel';
+            }
           }
           if (end) gesture = { type: 'jointDrag', id: sj.id, kind: sj.kind, end, fixed: fixedEnd, start: p, moved: false, snap };
         }
@@ -169,6 +173,30 @@ export function onDown(e) {
     case 'box':
       gesture = { type: state.tool, start: sp, color: shapeColor(), snap };
       state.preview = previewShape(gesture, p);
+      break;
+    case 'peg': case 'wheel': case 'gear': // round things: tap for the usual size, drag for bigger
+      gesture = { type: 'circle', tool: state.tool, start: sp, color: state.tool === 'peg' ? '#8d6e63' : state.tool === 'wheel' ? '#37474f' : shapeColor(), snap };
+      state.preview = previewShape(gesture, p);
+      break;
+    case 'wall': case 'platform': case 'magnet': // boxes with a ready-made size and stuff
+      gesture = { type: 'box', preset: state.tool, start: sp, color: PRESET[state.tool].color, snap };
+      state.preview = previewShape(gesture, p);
+      break;
+    case 'triangle':
+      gesture = { type: 'tri', start: sp, color: shapeColor(), snap };
+      state.preview = previewTri(gesture, p);
+      break;
+    case 'lever':
+      gesture = { type: 'lever', start: sp, snap };
+      state.preview = { kind: 'rod', a: sp, b: sp, color: '#c08a55', pinA: false, pinB: false };
+      break;
+    case 'pulley':
+      placePulley(sp, solid(hits));
+      break;
+    case 'car':
+      state.partId = 'car';
+      gesture = { type: 'part', p: sp, snap };
+      state.preview = { kind: 'part', bodies: buildPart('car', sp.x, sp.y).bodies };
       break;
     case 'pen':
       gesture = { type: 'pen', points: [p] };
@@ -289,6 +317,8 @@ export function onMove(e) {
     case 'circle':
     case 'box':
       state.preview = previewShape(gesture, p); break;
+    case 'tri': state.preview = previewTri(gesture, p); break;
+    case 'lever': state.preview = { kind: 'rod', a: gesture.start, b: p, color: '#c08a55', pinA: false, pinB: false }; break;
     case 'pen': {
       const last = gesture.points[gesture.points.length - 1];
       if (Math.hypot(p.x - last.x, p.y - last.y) > 0.3) gesture.points.push(p);
@@ -298,7 +328,7 @@ export function onMove(e) {
     case 'rocket': state.preview = { kind: 'link', a: gesture.start, b: p }; break;
     case 'jointDrag':
       if (Math.hypot(p.x - gesture.start.x, p.y - gesture.start.y) > 0.1) gesture.moved = true;
-      if (gesture.moved) state.preview = gesture.end === 'pin' ? { kind: 'pinDrag', p } : { kind: 'link', a: gesture.fixed, b: p };
+      if (gesture.moved) state.preview = gesture.end === 'pin' ? { kind: 'pinDrag', p } : gesture.end === 'wheel' ? { kind: 'pulleyWheel', p, r: 0.35 } : { kind: 'link', a: gesture.fixed, b: p };
       break;
     case 'rodEnd': {
       const end = rodEndAt(raw, e, gesture.id);
@@ -398,18 +428,33 @@ export function endGesture(e) {
     }
     case 'circle': {
       if (!roomFor('bodies')) break;
-      const pv = previewShape(g, p);
-      commit((s) => s.bodies.push(circle(pv.x, pv.y, pv.r, state.material, g.color)));
+      const pv = previewShape(g, p), tapped = Math.hypot(p.x - g.start.x, p.y - g.start.y) < 0.15;
+      if (g.tool === 'wheel') { placeWheel(g.start, pv.r); break; }
+      if (g.tool === 'gear') { placeGear(g.start, tapped ? 12 : gearTeethFor(pv.r)); break; }
+      const c = circle(pv.x, pv.y, pv.r, g.tool === 'peg' ? 'normal' : state.material, g.color);
+      if (g.tool === 'peg') c.fixed = true;
+      commit((s) => s.bodies.push(c));
       sound.pop();
       break;
     }
     case 'box': {
       if (!roomFor('bodies')) break;
-      const pv = previewShape(g, p);
-      commit((s) => s.bodies.push(box(pv.x, pv.y, pv.w, pv.h, state.material, g.color)));
+      const pv = previewShape(g, p), pre = g.preset && PRESET[g.preset];
+      const b = box(pv.x, pv.y, pv.w, pv.h, pre ? pre.material : state.material, g.color);
+      if (pre?.fixed) b.fixed = true;
+      commit((s) => s.bodies.push(b));
+      sound.pop();
+      if (g.preset === 'magnet') flash('🧲 A magnet – it pulls metal and other magnets while playing');
+      break;
+    }
+    case 'tri': {
+      if (!roomFor('bodies')) break;
+      const pv = previewTri(g, p);
+      commit((s) => s.bodies.push(poly(g.start.x, g.start.y, pv.points.map((q) => ({ x: q.x - g.start.x, y: q.y - g.start.y })), state.material, g.color)));
       sound.pop();
       break;
     }
+    case 'lever': placeLever(g.start, p); break;
     case 'pen': {
       const pts = g.points;
       if (pts.length < 2) { flash('🛝 Drag to draw a ramp'); break; }
@@ -423,7 +468,9 @@ export function endGesture(e) {
     case 'rod': placeRod(g, rodEndAt(raw, e)); break;
     case 'jointDrag':
       if (!g.moved) break;
-      if (g.end === 'pin') movePin(g.id, p); else moveJointEnd(g.id, g.end, p);
+      if (g.end === 'pin') movePin(g.id, p);
+      else if (g.end === 'wheel') { commit((s) => { s.joints.find((j) => j.id === g.id).p = { x: p.x, y: p.y }; }); sound.click(); }
+      else moveJointEnd(g.id, g.end, p);
       break;
     case 'rodEnd':
       if (g.moved) stretchRod(g.id, g.end, rodEndAt(raw, e, g.id));
@@ -486,6 +533,22 @@ export function previewArea(g, p) {
   return { kind: 'area', x: g.start.x + dx / 2, y: g.start.y + dy / 2, w, h, color };
 }
 
+// Ready-made boxes: walls stand on the spot you tap, platforms and magnets sit around it.
+const PRESET = {
+  wall: { w: 0.4, h: 3, material: 'wood', color: '#a1887f', fixed: true, standsOn: true },
+  platform: { w: 4, h: 0.4, material: 'wood', color: '#a1887f', fixed: true },
+  magnet: { w: 1, h: 0.5, material: 'magnet', color: '#e53935' },
+};
+
+// A triangle around the spot you tap (drag to make it bigger)
+export function previewTri(g, p) {
+  const d = Math.hypot(p.x - g.start.x, p.y - g.start.y);
+  let s = d < 0.15 ? 1.2 : Math.min(12, Math.max(0.4, d * 1.7));
+  if (g.snap) s = Math.max(0.5, Math.round(s * 2) / 2);
+  const h = (s * Math.sqrt(3)) / 2, { x, y } = g.start;
+  return { kind: 'stroke', color: g.color, points: [{ x: x - s / 2, y: y - h / 3 }, { x: x + s / 2, y: y - h / 3 }, { x, y: y + (2 * h) / 3 }] };
+}
+
 export function previewShape(g, p) {
   const dx = p.x - g.start.x, dy = p.y - g.start.y;
   if (g.type === 'circle') {
@@ -500,7 +563,11 @@ export function previewShape(g, p) {
     const sw = Math.max(w, 0.5), sh = Math.max(h, 0.5);
     return { kind: 'box', x: g.start.x + (Math.sign(dx) || 1) * sw / 2, y: g.start.y + (Math.sign(dy) || 1) * sh / 2, w: sw, h: sh, color: g.color };
   }
-  if (w < 0.15 || h < 0.15) return { kind: 'box', x: g.start.x, y: g.start.y, w: 1, h: 1, color: g.color };
+  if (w < 0.15 || h < 0.15) {
+    const pre = g.preset && PRESET[g.preset];
+    if (pre) return { kind: 'box', x: g.start.x, y: g.start.y + (pre.standsOn ? pre.h / 2 : 0), w: pre.w, h: pre.h, color: g.color };
+    return { kind: 'box', x: g.start.x, y: g.start.y, w: 1, h: 1, color: g.color };
+  }
   return { kind: 'box', x: g.start.x + dx / 2, y: g.start.y + dy / 2, w, h, color: g.color };
 }
 
@@ -640,6 +707,82 @@ export function placeRod(g, end) {
     : '🦴 A loose rod. Start or end a rod on a shape or a pin hole to pin it there');
 }
 
+// ---------------------------------------------------------------- vehicles and machines
+const shapesUnder = (p) => solid(physics.bodiesAt(p, 0.05)).filter((b) => { const sb = b.getUserData(); return sb && !sb.locked && !['ground', 'line'].includes(sb.kind); });
+
+// A wheel on an axle: tapped on a shape, it is pinned there and can turn (add a Motor to drive it).
+export function placeWheel(at, r) {
+  const target = shapesUnder(at)[0] || null;
+  const w = circle(at.x, at.y, Math.max(0.2, r), 'rubber', '#37474f');
+  if (target && !roomFor('joints')) return;
+  commit((s) => {
+    s.bodies.push(w);
+    if (target) { const l = target.getLocalPoint(at); s.joints.push(joint('hinge', target.getUserData().id, { x: l.x, y: l.y }, w.id, { x: 0, y: 0 })); }
+  });
+  sound.pop();
+  flash(target ? '🛞 Wheel on an axle – add a Motor (Vehicles) to make it drive' : '🛞 A loose wheel – tap on a shape to give it an axle');
+}
+
+// A gear turns on a pin at its middle (into the shape under it, or the background).
+// Close to another gear, it slides over so the teeth mesh.
+export function placeGear(at, teeth) {
+  const r = gearRadius(teeth), spot = meshSpot({ id: null, r }, at) || at;
+  const g = gear(spot.x, spot.y, teeth, state.material, shapeColor());
+  const pivot = shapesUnder(spot).find((b) => !b.getUserData().gear) || null;
+  if (!roomFor('joints')) return;
+  commit((s) => {
+    s.bodies.push(g);
+    const l = pivot ? pivot.getLocalPoint(spot) : spot;
+    s.joints.push(joint('hinge', pivot ? pivot.getUserData().id : null, { x: l.x, y: l.y }, g.id, { x: 0, y: 0 }));
+  });
+  sound.click();
+  flash(spot !== at ? '⚙️ Gears meshed – turn one and the other turns too' : `⚙️ A gear with ${teeth} teeth, on a pin – put another gear right next to it`);
+}
+
+// A lever: a plank that tips on a pivot under its middle.
+export function placeLever(a, b) {
+  let len = Math.hypot(b.x - a.x, b.y - a.y), ang = Math.atan2(b.y - a.y, b.x - a.x);
+  let mid = { x: (a.x + b.x) / 2, y: (a.y + b.y) / 2 };
+  if (len < 1) { len = 4; ang = 0; mid = a; }
+  if (state.scene.bodies.length + 1 > LIMITS.bodies || !roomFor('joints')) { flash(LIMIT_MSG.bodies); return; }
+  const group = uid(), ghost = uid();
+  const plank = { ...box(mid.x, mid.y, len, 0.25, 'wood', '#c08a55', ang), group, groupName: 'Lever', noCollide: ghost };
+  const fulcrum = { ...poly(mid.x, mid.y, [{ x: 0, y: 0 }, { x: -0.5, y: -0.9 }, { x: 0.5, y: -0.9 }], 'normal', '#6d4c41'), fixed: true, group, groupName: 'Lever', noCollide: ghost };
+  commit((s) => { s.bodies.push(fulcrum, plank); s.joints.push(joint('hinge', fulcrum.id, { x: 0, y: 0 }, plank.id, { x: 0, y: 0 })); });
+  sound.click();
+  flash('⚖️ A lever – drop something heavy on one end and the other end goes up');
+}
+
+// Pulley: tap the first thing, then where the wheel hangs, then the second thing.
+export function placePulley(p, hits) {
+  const st = state.pulleyStep;
+  const body = hits.find((b) => { const sb = b.getUserData(); return sb && !['ground', 'line'].includes(sb.kind); }) || null;
+  if (!st) {
+    if (!body) { flash('🛞 Tap the first thing that should hang on the pulley'); return; }
+    const l = body.getLocalPoint(p);
+    state.pulleyStep = { a: body.getUserData().id, la: { x: l.x, y: l.y } };
+    sound.click();
+    flash('🛞 Now tap where the pulley wheel hangs – above both things');
+    updateUI();
+    return;
+  }
+  if (!st.wheel) {
+    st.wheel = { x: p.x, y: p.y };
+    state.preview = { kind: 'pulleyWheel', p: st.wheel, r: 0.35 };
+    sound.click();
+    flash('🛞 Now tap the second thing');
+    return;
+  }
+  if (!body || body.getUserData().id === st.a) { flash('🛞 Tap a different thing for the other end of the rope'); return; }
+  if (!roomFor('joints')) return;
+  const l = body.getLocalPoint(p);
+  state.pulleyStep = null;
+  state.preview = null;
+  commit((s) => s.joints.push(joint('pulley', st.a, st.la, body.getUserData().id, { x: l.x, y: l.y }, { p: st.wheel, r: 0.35 })));
+  sound.click();
+  flash('🛞 Pulley ready – the heavier side goes down and pulls the other one up');
+}
+
 // ---------------------------------------------------------------- ⚙️ gears
 // Dropped close to another gear, a gear slides to exactly touching it, so the teeth mesh.
 export function meshSpot(sb, at) {
@@ -722,7 +865,7 @@ export function movePin(id, p) {
   sound.click();
   flash(JOINT_WORD[sj.kind] + ' moved');
 }
-const JOINT_WORD = { hinge: '📍 Pin', motor: '⚙️ Motor', glue: '🧴 Glue', spring: '🌀 Spring', rope: '🪢 Rope' };
+const JOINT_WORD = { hinge: '📍 Pin', motor: '⚙️ Motor', glue: '🧴 Glue', spring: '🌀 Spring', rope: '🪢 Rope', pulley: '🛞 Pulley' };
 
 // One end of a rope, spring or glue dropped somewhere new: it attaches to the shape there
 // (ropes and springs may also hang from the background).
@@ -731,7 +874,7 @@ export function moveJointEnd(id, end, p) {
   if (!sj) return;
   const other = end === 'a' ? sj.b : sj.a;
   const hit = shapesAt(p).find((b) => b.getUserData().id !== other) || null;
-  if (sj.kind === 'glue' && !hit) { flash('🧴 Glue has to sit on a shape'); return; }
+  if ((sj.kind === 'glue' || sj.kind === 'pulley') && !hit) { flash(sj.kind === 'glue' ? '🧴 Glue has to sit on a shape' : '🛞 A pulley rope has to hang on a shape'); return; }
   if (!hit && !other) { flash('Keep at least one end on a shape'); return; }
   if (!hit && shapesAt(p).length) { flash('Connect two different things'); return; }
   if (sj.kind === 'glue' && hit.getUserData().fixed && findBody(other)?.fixed) { flash('📌 Both are already stuck in place'); return; }

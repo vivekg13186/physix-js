@@ -38,7 +38,10 @@ def view(pg, bid):
     pg.click('#btn-view'); pg.click(f'#{bid}'); pg.keyboard.press('Escape')
 
 def material(pg, m):
-    pg.click('#btn-panel'); pg.click(f'[data-material="{m}"]'); pg.click('#btn-panel'); pg.wait_for_timeout(50)
+    pg.click('[data-group="materials"]'); pg.click(f'.flyout:not([hidden]) [data-mat="{m}"]'); pg.wait_for_timeout(50)
+
+def use(pg, group, t):
+    pg.click(f'[data-group="{group}"]'); pg.click(f'.flyout:not([hidden]) [data-tool="{t}"]'); pg.wait_for_timeout(30)
 
 def scene(pg, expr): return pg.evaluate(f"(()=>{{const s={SCENE};return {expr}}})()")
 def kinds(pg): return scene(pg, "s.bodies.map(b=>b.kind)")
@@ -250,7 +253,7 @@ with sync_playwright() as p:
     for act in ['fixed', 'fixed', 'follow', 'hero', 'hero', 'rotl', 'rotr', 'color']:
         if pg.is_visible(f'[data-act="{act}"]'): pg.click(f'[data-act="{act}"]')
     for k in ['1','2','3','4','5','6','7','8','9','0','m','s','d','b','r','w','g','t','n','e','l','k','Escape']: pg.keyboard.press(k)
-    for g in ['shapes', 'connect', 'machines', 'zones', 'logic']:
+    for g in ['shapes', 'structures', 'mechanical', 'vehicles', 'forces', 'materials', 'game']:
         pg.click(f'[data-group="{g}"]'); pg.wait_for_timeout(50)
     pg.locator('.flyout:not([hidden]) [data-tool]').first.click()
     level(pg, 2)
@@ -298,7 +301,7 @@ with sync_playwright() as p:
     pg.mouse.click(500, 250); pg.wait_for_timeout(300); steps.append(pg.inner_text('#coach-text'))
     pg.click('#btn-play'); pg.wait_for_timeout(600); steps.append(pg.inner_text('#coach-text'))
     pg.click('#btn-stop'); pg.wait_for_timeout(300); steps.append(pg.inner_text('#coach-text'))
-    pg.click('[data-group="shapes"]'); pg.click('[data-tool="pen"]'); drag(pg, [(420, 350), (620, 520)], 6); pg.wait_for_timeout(300); steps.append(pg.inner_text('#coach-text'))
+    pg.click('[data-group="structures"]'); pg.click('[data-tool="pen"]'); drag(pg, [(420, 350), (620, 520)], 6); pg.wait_for_timeout(300); steps.append(pg.inner_text('#coach-text'))
     pg.click('#btn-play'); pg.wait_for_timeout(400); steps.append(pg.inner_text('#coach-text'))
     pg.click('#coach-done'); pg.goto(URL); pg.wait_for_timeout(300)
     check('tour: 7 steps in order, points into the tool groups, not offered again', len(set(steps)) == 7 and 'builder' in steps[-1]
@@ -311,7 +314,7 @@ with sync_playwright() as p:
     t1 = pg.inner_text('#coach-text'); pg.click('#coach-next'); t2 = pg.inner_text('#coach-text')
     tgt = pg.evaluate("document.querySelector('.coach-target')?.dataset.group")
     pg.click('#coach-back')
-    check('a guide opens its world and steps through with Next / Back', 'linkage' in t1 and 'Rod' in t2 and tgt == 'connect'
+    check('a guide opens its world and steps through with Next / Back', 'linkage' in t1 and 'Rod' in t2 and tgt == 'mechanical'
           and pg.inner_text('#coach-text') == t1 and scene(pg, "s.bodies.length") == 2)
     pg.click('#coach-skip')
     check('closing a guide hides it', not pg.is_visible('#coach'))
@@ -713,6 +716,174 @@ with sync_playwright() as p:
     pg.click('#btn-share'); pg.wait_for_timeout(300); link = pg.input_value('#share-link'); pg.click('#share-close')
     friend.goto(link.replace(BASE + '/', BASE + '/?debug')); friend.wait_for_timeout(600)
     check('gears survive a share link', friend.evaluate(f"(()=>{{const s={SCENE};return s.bodies.filter(b=>b.gear).map(b=>b.gear).join()}})()") == '12,6')
+
+    # ---- categories, new tools and the Properties panel
+    fresh(pg)
+    groups = pg.eval_on_selector_all('#toolbar .tool-group', 'bs => bs.map(b => b.dataset.group)')
+    check('tools are grouped as Shapes, Structures, Mechanical, Vehicles, Forces, Materials, Game',
+          groups == ['move', 'select', 'shapes', 'structures', 'mechanical', 'vehicles', 'forces', 'materials', 'game', 'parts', 'erase'], groups)
+    flys = pg.evaluate("Object.fromEntries([...document.querySelectorAll('.flyout')].map(f => [f.dataset.flyout, [...f.querySelectorAll('[data-tool],[data-mat],[data-action]')].map(b => b.dataset.tool || b.dataset.mat || b.dataset.action)]))")
+    check('each category has its things', flys['shapes'] == ['circle', 'box', 'peg', 'triangle', 'draw'] and flys['structures'] == ['wall', 'platform', 'pen']
+          and flys['mechanical'][:4] == ['gear', 'pulley', 'lever', 'spring'] and flys['vehicles'] == ['car', 'wheel', 'motor', 'rocket']
+          and flys['forces'] == ['magnet', 'wind', 'water', 'gravity'] and flys['materials'][:5] == ['normal', 'wood', 'metal', 'rubber', 'ice'], flys)
+    def T(x, y):
+        return pg.evaluate(f"""(() => {{ const r = document.getElementById('canvas').getBoundingClientRect(), c = window.__physix.cam;
+          return [r.left + r.width/2 + ({x} - c.x)*c.scale, r.top + r.height/2 - ({y} - c.y)*c.scale]; }})()""")
+    use(pg, 'shapes', 'triangle'); pg.mouse.click(*T(-6, 6))
+    use(pg, 'shapes', 'peg'); pg.mouse.click(*T(-4, 6))
+    use(pg, 'structures', 'wall'); pg.mouse.click(*T(-8, 0))
+    use(pg, 'structures', 'platform'); pg.mouse.click(*T(6, 3))
+    use(pg, 'forces', 'magnet'); pg.mouse.click(*T(9, 6))
+    kinds2 = scene(pg, "s.bodies.slice(1).map(b => [b.kind, !!b.fixed, b.material, b.kind === 'poly' ? b.points.length : 0])")
+    check('triangle, fixed circle, wall, platform and magnet tools', kinds2 == [['poly', False, 'normal', 3], ['circle', True, 'normal', 0], ['box', True, 'wood', 0], ['box', True, 'wood', 0], ['box', False, 'magnet', 0]], kinds2)
+    wall = scene(pg, "s.bodies.find(b => b.kind === 'box' && b.h > 2)")
+    check('a wall stands on the spot you tap', abs(wall['y'] - wall['h'] / 2) < 0.05 if wall else False, wall)
+    use(pg, 'mechanical', 'gear'); pg.mouse.click(*T(-2, 8)); pg.mouse.click(*T(-0.3, 8))
+    gears = scene(pg, "s.bodies.filter(b => b.gear)")
+    d = math.hypot(gears[1]['x'] - gears[0]['x'], gears[1]['y'] - gears[0]['y']) if len(gears) == 2 else 0
+    check('Gear tool: gears come on a pin, a second one snaps into mesh', len(gears) == 2 and abs(d - gears[0]['r'] - gears[1]['r']) < 1e-6
+          and scene(pg, "s.joints.filter(j => j.kind === 'hinge' && s.bodies.find(b => b.id === j.b)?.gear).length") == 2
+          and pg.evaluate("window.__physix.physics.gearLinks.length") == 1, round(d, 3))
+    use(pg, 'vehicles', 'wheel'); pg.mouse.click(*T(6, 3))
+    check('Wheel tool puts a wheel on an axle on the shape you tap', scene(pg, "(() => { const w = s.bodies[s.bodies.length - 1]; return w.kind === 'circle' && w.material === 'rubber' && s.joints.some(j => j.b === w.id && j.kind === 'hinge' && s.bodies.find(b => b.id === j.a)?.w === 4) })()"))
+    use(pg, 'vehicles', 'car'); pg.mouse.click(*T(-12, 0.2))
+    check('Car tool drops a car', scene(pg, "s.joints.filter(j => j.kind === 'motor').length") == 2)
+    pg.click('[data-group="forces"]'); pg.click('.flyout:not([hidden]) [data-action="gravity"]')
+    g_off = scene(pg, "s.gravity"); pg.click('.flyout:not([hidden]) [data-action="gravity"]'); pg.keyboard.press('Escape')
+    check('Forces › Gravity switches gravity off and on', g_off is False and scene(pg, "s.gravity") is True)
+    material(pg, 'wood')
+    check('Materials on the left pick what new things are made of', pg.evaluate("window.__physix.state.material") == 'wood'
+          and pg.evaluate("document.querySelector('[data-group=materials] .sw-ic').style.background").replace(' ', '') in ('rgb(192,138,85)', '#c08a55'))
+    material(pg, 'normal')
+
+    # pulley: the heavy side goes down, the light side up
+    fresh(pg)
+    pg.evaluate("""(() => { const P = window.__physix, s = P.emptyScene();
+      s.bodies.push({ id: 'L', kind: 'box', x: -2, y: 4, angle: 0, w: 1, h: 1, fixed: false, material: 'normal', color: '#4d96ff' },
+                    { id: 'H', kind: 'box', x: 2, y: 4, angle: 0, w: 1, h: 1, fixed: false, material: 'heavy', color: '#555' });
+      P.openScene(s, { name: 'pulley' }); P.cam.x = 0; P.cam.y = 5; })()""")
+    use(pg, 'mechanical', 'pulley'); pg.mouse.click(*T(-2, 4)); pg.mouse.click(*T(0, 8)); pg.mouse.click(*T(2, 4))
+    pj = scene(pg, "s.joints.find(j => j.kind === 'pulley')")
+    check('Pulley tool: first thing, wheel, second thing', pj and pj['a'] == 'L' and pj['b'] == 'H' and abs(pj['p']['y'] - 8) < 0.1, pj)
+    pg.keyboard.press(' '); pg.wait_for_timeout(1200)
+    ys = pg.evaluate("['L', 'H'].map(id => window.__physix.physics.bodies.get(id).getPosition().y)")
+    pg.keyboard.press('Escape')
+    check('pulley: the heavy box goes down and lifts the light one', ys[0] > 5 and ys[1] < 3, [round(y, 2) for y in ys])
+    pg.click('#btn-share'); pg.wait_for_timeout(300); plink = pg.input_value('#share-link'); pg.click('#share-close')
+    friend.goto(plink.replace(BASE + '/', BASE + '/?debug')); friend.wait_for_timeout(600)
+    check('pulleys survive a share link', friend.evaluate(f"(()=>{{const s={SCENE};const j=s.joints.find(j=>j.kind==='pulley');return !!j && Math.abs(j.p.y-8)<0.1}})()"))
+    tool(pg, 'e'); pg.mouse.click(*T(0, 8))
+    check('erasing the pulley wheel removes the pulley', scene(pg, "s.joints.length") == 0)
+
+    # lever: a heavy ball on one end tips it
+    fresh(pg)
+    use(pg, 'mechanical', 'lever'); drag(pg, [T(-3, 1.2), T(0, 1.2), T(3, 1.2)])
+    lev = scene(pg, "s.bodies.filter(b => b.group)")
+    check('Lever tool: a plank on a pivot, as one machine', len(lev) == 2 and {b['groupName'] for b in lev} == {'Lever'} and scene(pg, "s.joints.filter(j => j.kind === 'hinge').length") == 1)
+    pg.evaluate("""(() => { const P = window.__physix, s = JSON.parse(JSON.stringify(P.state.scene));
+      s.bodies.push({ id: 'rock', kind: 'circle', x: 2.6, y: 2.5, angle: 0, r: 0.4, fixed: false, material: 'heavy', color: '#555' }); P.openScene(s, { name: 'lever' }); })()""")
+    pg.keyboard.press(' '); pg.wait_for_timeout(1500)
+    ang = pg.evaluate("(() => { const P = window.__physix, pl = P.state.scene.bodies.find(b => b.kind === 'box'); return P.physics.bodies.get(pl.id).getAngle(); })()")
+    pg.keyboard.press('Escape')
+    check('lever: a heavy rock on the right end tips it down to the right', ang < -0.15, round(ang, 2))
+
+    # Properties panel
+    fresh(pg)
+    tool(pg, '2'); pg.mouse.click(*T(0, 5)); tool(pg, 'm'); pg.mouse.click(*T(0, 5)); pg.wait_for_timeout(100)
+    pg.click('#inspector [data-act="props"]'); pg.wait_for_timeout(150)
+    check('Properties (from the selection bar) shows the selected ball', pg.is_visible('#props') and 'Ball' in pg.inner_text('#props .props-head'))
+    def setp(k, v):
+        el = pg.locator(f'#props input[type=number][data-key="{k}"]'); el.fill(str(v)); el.press('Enter'); pg.wait_for_timeout(80)
+    ball = lambda: pg.evaluate("(() => { const P = window.__physix, b = P.state.scene.bodies.find(b => b.kind === 'circle'); return { d: b.density, m: P.physics.bodies.get(b.id).getMass(), g: b.gravityScale, vx: b.vx, f: b.friction, e: b.restitution }; })()")
+    setp('mass', 2)
+    check('setting the mass sets the density (and the physics mass)', abs(ball()['m'] - 2) < 1e-6 and pg.input_value('#props input[data-key="density"]') == '2546', ball())
+    setp('density', 500)
+    check('density in kg/m³', abs(ball()['d'] - 0.5) < 1e-9 and abs(float(pg.input_value('#props input[data-key="mass"]')) - 0.393) < 0.001)
+    setp('friction', 0.3); setp('restitution', 0.8)
+    check('friction and restitution', ball()['f'] == 0.3 and ball()['e'] == 0.8)
+    pg.evaluate("(() => { const P = window.__physix, b = P.state.scene.bodies.find(b => b.kind === 'circle'); return [...P.physics.bodies.get(b.id).getFixtureList ? [P.physics.bodies.get(b.id).getFixtureList()] : []].map(f => [f.getFriction(), f.getRestitution()]); })()")
+    fx = pg.evaluate("(() => { const P = window.__physix, b = P.state.scene.bodies.find(b => b.kind === 'circle'), f = P.physics.bodies.get(b.id).getFixtureList(); return [f.getFriction(), f.getRestitution(), f.getDensity()]; })()")
+    check('the physics uses them', fx == [0.3, 0.8, 0.5], fx)
+    setp('gravityScale', 0); setp('vx', 3)
+    pg.keyboard.press(' '); pg.wait_for_timeout(1500)
+    pos = pg.evaluate("(() => { const P = window.__physix, b = P.state.scene.bodies.find(b => b.kind === 'circle'), q = P.physics.bodies.get(b.id).getPosition(); return [q.x, q.y]; })()")
+    pg.keyboard.press('Escape'); pg.wait_for_timeout(100)
+    check('gravity scale 0 floats; a start speed of 3 m/s moves it 3 m a second', abs(pos[1] - 5) < 0.05 and 4.0 < pos[0] < 5.0, [round(v, 2) for v in pos])
+    pg.click('#btn-share'); pg.wait_for_timeout(300); qlink = pg.input_value('#share-link'); pg.click('#share-close')
+    friend.goto(qlink.replace(BASE + '/', BASE + '/?debug')); friend.wait_for_timeout(600)
+    check('properties survive a share link', friend.evaluate(f"(()=>{{const b={SCENE}.bodies.find(b=>b.kind==='circle');return b.density===0.5&&b.friction===0.3&&b.restitution===0.8&&b.gravityScale===0&&b.vx===3}})()"))
+    pg.mouse.click(*T(0, 5)); pg.wait_for_timeout(80)
+    pg.locator('#props select[data-key="material"]').select_option('metal'); pg.wait_for_timeout(80)
+    check('a new material replaces the own density, friction and bounciness', ball()['d'] is None and ball()['f'] is None and scene(pg, "s.bodies.find(b=>b.kind==='circle').material") == 'metal')
+    pg.click('#props-reset'); pg.wait_for_timeout(80)
+    check('Reset goes back to the material', ball() == {'d': None, 'm': ball()['m'], 'g': None, 'vx': None, 'f': None, 'e': None})
+    tool(pg, '3'); pg.mouse.click(*T(3, 5)); tool(pg, 's'); drag(pg, [T(-1.5, 3.5), T(1, 6), T(4.5, 6.5)]); pg.wait_for_timeout(80)
+    pg.click('#inspector [data-act="props"]') if not pg.is_visible('#props') else None
+    pg.wait_for_timeout(100)
+    setp('friction', 1.2)
+    check('with several things picked, a change goes to all of them', scene(pg, "s.bodies.filter(b => b.friction === 1.2).length") == 2)
+
+    # ---- position and size in Properties
+    fresh(pg)
+    pg.evaluate("""(() => { const P = window.__physix, s = P.emptyScene();
+      s.bodies.push({ id: 'B', kind: 'box', x: 0, y: 4, angle: 0, w: 1, h: 1, fixed: false, material: 'normal', color: '#f80' },
+                    { id: 'C', kind: 'circle', x: 3, y: 4, angle: 0, r: 0.5, fixed: false, material: 'normal', color: '#08f' });
+      s.joints.push({ id: 'P', kind: 'hinge', a: null, la: { x: 3, y: 4 }, b: 'C', lb: { x: 0, y: 0 } });
+      P.openScene(s, { name: 'pos' }); })()""")
+    def bsel(bid):
+        pg.evaluate(f"(() => {{ const P = window.__physix; P.state.tool = 'hand'; P.state.selectedJointId = null; P.state.selectedId = '{bid}'; P.showEditor(); }})()")
+        if not pg.is_visible('#props'): pg.click('#inspector [data-act="props"]')
+        pg.wait_for_timeout(100)
+    def setb(k, v):
+        el = pg.locator(f'#props input[type=number][data-key="{k}"]'); el.fill(str(v)); el.press('Enter'); pg.wait_for_timeout(80)
+    bsel('B'); setb('x', 2); setb('y', 6); setb('angle', 30); setb('w', 3); setb('h', 0.5)
+    bx = scene(pg, "s.bodies.find(b => b.id === 'B')")
+    check('Properties sets X, Y, angle, width and height', bx['x'] == 2 and bx['y'] == 6 and abs(bx['angle'] - math.pi / 6) < 1e-9 and bx['w'] == 3 and bx['h'] == 0.5, bx)
+    check('mass follows the new size', pg.input_value('#props input[data-key="mass"]') == '1.5')
+    bsel('C'); setb('x', 5); setb('r', 1.2)
+    cj = scene(pg, "[s.bodies.find(b => b.id === 'C'), s.joints[0].la]")
+    check('moving a pinned ball by its X takes its pin along; radius', cj[0]['x'] == 5 and cj[0]['r'] == 1.2 and cj[1]['x'] == 5, cj)
+
+    # ---- joint properties: springs, ropes, motors, rockets
+    fresh(pg)
+    pg.evaluate("""(() => { const P = window.__physix, s = P.emptyScene();
+      s.bodies.push({ id: 'W', kind: 'box', x: 0, y: 4, angle: 0, w: 1, h: 1, fixed: false, material: 'normal', color: '#4d96ff' },
+                    { id: 'R', kind: 'box', x: 6, y: 4, angle: 0, w: 1, h: 1, fixed: false, material: 'normal', color: '#f80' },
+                    { id: 'Wh', kind: 'circle', x: -6, y: 4, angle: 0, r: 0.6, fixed: false, material: 'normal', color: '#555' });
+      s.joints.push({ id: 'S', kind: 'spring', a: null, la: { x: 0, y: 8 }, b: 'W', lb: { x: 0, y: 0.5 } },
+                    { id: 'Ro', kind: 'rope', a: null, la: { x: 6, y: 8 }, b: 'R', lb: { x: 0, y: 0.5 } },
+                    { id: 'M', kind: 'motor', a: null, la: { x: -6, y: 4 }, b: 'Wh', lb: { x: 0, y: 0 }, speed: -6 });
+      s.thrusters = [{ id: 'T', body: 'R', local: { x: 0, y: -0.5 }, dir: { x: 0, y: 1 }, power: 1 }];
+      P.openScene(s, { name: 'joints' }); P.cam.x = 0; P.cam.y = 5; })()""")
+    pg.wait_for_timeout(100)
+    def jsel(jid):
+        pg.evaluate(f"(() => {{ const P = window.__physix; P.state.tool = 'hand'; P.state.selectedId = null; P.state.selectedJointId = '{jid}'; P.showEditor(); }})()")
+        if not pg.is_visible('#props'): pg.click('#inspector [data-act="props"]')
+        pg.wait_for_timeout(100)
+    def setj(k, v):
+        el = pg.locator(f'#props input[type=number][data-key="{k}"]'); el.fill(str(v)); el.press('Enter'); pg.wait_for_timeout(80)
+    jsel('S')
+    check('a selected spring shows its stiffness, damping and rest length', pg.is_visible('#props') and 'Stiffness' in pg.inner_text('#props') and 'Damping' in pg.inner_text('#props'))
+    setj('stiffness', 8); setj('damping', 1); setj('length', 2)
+    sj = pg.evaluate("(() => { const j = window.__physix.physics.jointsById.get('S'); return [j.getFrequency(), j.getDampingRatio(), j.getLength()]; })()")
+    check('spring stiffness, damping and rest length reach the physics', sj == [8, 1, 2], sj)
+    jsel('Ro'); setj('length', 5)
+    check('rope length', pg.evaluate("window.__physix.physics.jointsById.get('Ro').getMaxLength()") == 5)
+    jsel('M'); setj('rpm', 120); setj('torque', 50)
+    pg.locator('#props select[data-key="dir"]').select_option('ccw'); pg.wait_for_timeout(80)
+    mj = scene(pg, "s.joints.find(j => j.id === 'M')")
+    check('motor speed in rpm, direction and strength', abs(mj['speed'] - 120 / (60 / (2 * math.pi))) < 1e-6 and mj['torque'] == 50
+          and pg.evaluate("window.__physix.physics.jointsById.get('M').getMaxMotorTorque()") == 50, mj)
+    pg.evaluate("(() => { const P = window.__physix; P.state.tool = 'hand'; P.state.selectedJointId = 'T'; P.showEditor(); })()")
+    if not pg.is_visible('#props'): pg.click('#inspector [data-act="props"]')
+    pg.wait_for_timeout(100); setj('power', 2.5)
+    check('rocket power', scene(pg, "s.thrusters[0].power") == 2.5)
+    pg.keyboard.press(' '); pg.wait_for_timeout(2500)
+    yW = pg.evaluate("window.__physix.physics.bodies.get('W').getPosition().y"); pg.keyboard.press('Escape')
+    check('a stiff, well-damped spring with a 2 m rest length holds the box near 5.5 m', abs(yW - 5.5) < 0.15, round(yW, 3))
+    pg.click('#btn-share'); pg.wait_for_timeout(300); jlink = pg.input_value('#share-link'); pg.click('#share-close')
+    friend.goto(jlink.replace(BASE + '/', BASE + '/?debug')); friend.wait_for_timeout(600)
+    check('joint settings survive a share link', friend.evaluate(f"(()=>{{const s={SCENE}, j=(id)=>s.joints.find(x=>x.id===id); return j('S').stiffness===8 && j('S').damping===1 && j('S').length===2 && j('Ro').length===5 && j('M').torque===50}})()"))
 
     check('no errors in the console', not errors, errors[:3])
     br.close()

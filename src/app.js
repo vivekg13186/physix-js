@@ -29,11 +29,14 @@ export function roomFor(kind) {
 export const GROUPS = [
   { id: 'move', label: 'Move', tools: ['hand'] },
   { id: 'select', label: 'Select', tools: ['select'] },
-  { id: 'shapes', label: 'Shapes', tools: ['circle', 'box', 'draw', 'pen'] },
-  { id: 'connect', label: 'Connect', tools: ['hinge', 'motor', 'glue', 'spring', 'rope', 'rod'] },
-  { id: 'machines', label: 'Machines', tools: ['parts', 'rocket', 'marker'] },
-  { id: 'zones', label: 'Zones', tools: ['water', 'wind', 'goal', 'star'] },
-  { id: 'logic', label: 'Logic', tools: ['button', 'wire'] },
+  { id: 'shapes', label: 'Shapes', tools: ['circle', 'box', 'peg', 'triangle', 'draw'] },
+  { id: 'structures', label: 'Structures', tools: ['wall', 'platform', 'pen'] },
+  { id: 'mechanical', label: 'Mechanical', tools: ['gear', 'pulley', 'lever', 'spring', 'hinge', 'rope', 'rod', 'glue', 'marker'] },
+  { id: 'vehicles', label: 'Vehicles', tools: ['car', 'wheel', 'motor', 'rocket'] },
+  { id: 'forces', label: 'Forces', tools: ['magnet', 'wind', 'water'], actions: ['gravity'] },
+  { id: 'materials', label: 'Materials', tools: [], materials: true },
+  { id: 'game', label: 'Game', tools: ['goal', 'star', 'button', 'wire'] },
+  { id: 'parts', label: 'Parts', tools: ['parts'] },
   { id: 'erase', label: 'Erase', tools: ['eraser'] },
 ];
 
@@ -43,6 +46,16 @@ export const TOOLS = [
   { id: 'parts',  icon: '🧩', label: 'Parts', ic: 'puzzle', desc: 'Ready-made machines: car, gears, walker…',  key: 'p', hint: 'Pick a ready-made machine to drop in' },
   { id: 'circle', icon: '⚽', label: 'Ball', ic: 'circle', desc: 'Tap for a ball, drag for a bigger one',   key: '2', hint: 'Tap for a ball, or drag to make it bigger' },
   { id: 'box',    icon: '📦', label: 'Box', ic: 'square', desc: 'Tap for a box, drag to draw one',    key: 'b', alt: '3', hint: 'Tap for a box, or drag to draw one' },
+  { id: 'peg',    icon: '⚪', label: 'Circle', ic: 'disc', desc: 'A round peg that stays put', key: '', hint: 'Tap for a circle that stays in place (great as pegs and bumpers), drag for a bigger one' },
+  { id: 'triangle', icon: '🔺', label: 'Triangle', ic: 'triangle', desc: 'Tap for a triangle, drag for a bigger one', key: 'a', hint: 'Tap for a triangle, or drag to make it bigger' },
+  { id: 'wall',   icon: '🧱', label: 'Wall', ic: 'wall', desc: 'A tall wall that stays put', key: '', hint: 'Tap for a wall, or drag to draw one (it stays put)' },
+  { id: 'platform', icon: '▭', label: 'Platform', ic: 'platform', desc: 'A flat shelf that stays put', key: 'f', hint: 'Tap for a platform, or drag to draw one (it stays put)' },
+  { id: 'gear',   icon: '⚙️', label: 'Gear', ic: 'cog', desc: 'Turns on a pin; gears that touch turn each other', key: 'c', hint: 'Tap for a gear (drag for a bigger one) – put it right next to another gear and they mesh' },
+  { id: 'pulley', icon: '🛞', label: 'Pulley', ic: 'pulley', desc: 'A rope over a wheel: one side up, one side down', key: 'o', hint: 'Tap the first thing, then where the wheel hangs, then the second thing' },
+  { id: 'lever',  icon: '⚖️', label: 'Lever', ic: 'lever', desc: 'A plank that tips on a pivot', key: 'j', hint: 'Drag to draw the plank – it tips on a pivot under its middle' },
+  { id: 'car',    icon: '🚗', label: 'Car', ic: 'car', desc: 'A car with two motor wheels', key: '', hint: 'Tap where the car should go' },
+  { id: 'wheel',  icon: '🛞', label: 'Wheel', ic: 'wheel', desc: 'Tap a shape to give it a wheel on an axle', key: 'h', hint: 'Tap on a shape to put a wheel there (drag for a bigger wheel) – add a Motor to make it drive' },
+  { id: 'magnet', icon: '🧲', label: 'Magnet', ic: 'magnet', desc: 'A magnet block: pulls metal', key: 'z', hint: 'Tap for a magnet (drag to size it) – it pulls metal and other magnets' },
   { id: 'draw',   icon: '🖍️', label: 'Draw', ic: 'brush', desc: 'Any shape you draw falls and rolls',   key: 'd', alt: '4', hint: 'Draw any shape with your finger – it will fall and roll!' },
   { id: 'pen',    icon: '🛝', label: 'Ramp', ic: 'ramp', desc: 'A fixed line: ramps, slides, bowls',   key: '5', hint: 'Draw a ramp, a slide or a bowl (it stays put)' },
   { id: 'rod',    icon: '🦴', label: 'Rod', ic: 'rod', desc: 'A bar with pin holes – build linkages',    key: 'l', hint: 'Drag to make a rod. Its ends pin onto whatever they touch – join rods end to end to build a linkage' },
@@ -86,6 +99,7 @@ export const state = {
   preview: null,
   glueFirst: null,       // first shape picked with the Glue tool: { id, local }
   wireFirst: null,       // first thing picked with the Wire tool: { kind: 'button' | 'target', id }
+  pulleyStep: null,      // Pulley tool in progress: { a, la } after the first tap, + { wheel } after the second
   partId: null,          // which ready-made part the 🧩 tool places
   multi: new Set(),      // ids picked with the ⬚ Select tool
   snap: (() => { try { return localStorage.getItem('physix.snap') === '1'; } catch { return false; } })(), // 📐 snap to a ½ m grid
@@ -208,6 +222,7 @@ export function transformPieces(scene, ids, fn) {
   for (const j of scene.joints) {
     if (!j.a && set.has(j.b)) j.la = fn(j.la);
     if (!j.b && set.has(j.a)) j.lb = fn(j.lb);
+    if (j.p && set.has(j.a) && set.has(j.b)) j.p = fn(j.p); // a pulley's wheel comes along when both ends move
   }
 }
 export const findWire = (id) => (state.scene.wires || []).find((w) => w.id === id);

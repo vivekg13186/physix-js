@@ -51,7 +51,7 @@ export function render(ctx, canvas, cam, physics, state) {
   for (const body of physics.order) drawBody(ctx, body, px, state);
   for (const body of physics.order) {
     const sb = body.getUserData();
-    if (sb?.kind === 'circle' && sb.r >= 0.25 && !physics.jointed.has(sb.id)) drawFace(ctx, body, sb, px, state.time);
+    if (sb?.kind === 'circle' && sb.r >= 0.25 && !physics.jointed.has(sb.id) && !sb.fixed && !sb.gear) drawFace(ctx, body, sb, px, state.time);
   }
   for (const t of physics.scene.thrusters) drawRocket(ctx, physics, t, px, state);
   for (const body of physics.order) if (body.getUserData()?.kind === 'button') drawButton(ctx, body.getUserData(), px, state, physics);
@@ -219,7 +219,7 @@ function drawBody(ctx, body, px, state) {
   const sb = body.getUserData();
   if (!sb || sb.kind === 'water' || sb.kind === 'goal' || sb.kind === 'star' || sb.kind === 'button' || sb.kind === 'wind') return;
   const pos = body.getPosition();
-  const selected = (state.selectedId === sb.id || state.glueFirst?.id === sb.id || (state.selGroup && sb.group === state.selGroup) || state.multi?.has(sb.id)) && state.mode === 'edit';
+  const selected = (state.selectedId === sb.id || state.glueFirst?.id === sb.id || state.pulleyStep?.a === sb.id || (state.selGroup && sb.group === state.selGroup) || state.multi?.has(sb.id)) && state.mode === 'edit';
 
   if (sb.kind === 'ground') {
     ctx.fillStyle = '#a1785a';
@@ -571,7 +571,7 @@ function drawJoint(ctx, j, px, state, physics) {
   if (state.mode === 'edit' && state.selectedJointId === sj.id) {
     ctx.fillStyle = 'rgba(77,150,255,0.35)';
     const ends = sj.kind === 'glue' ? [physics.anchorPoint(sj.a, sj.la) || a, physics.anchorPoint(sj.b, sj.lb) || a]
-      : (sj.kind === 'spring' || sj.kind === 'rope') ? [a, b] : [a];
+      : (sj.kind === 'spring' || sj.kind === 'rope' || sj.kind === 'pulley') ? [a, b] : [a];
     for (const q of ends) { ctx.beginPath(); ctx.arc(q.x, q.y, 20 * px, 0, Math.PI * 2); ctx.fill(); }
   }
 
@@ -620,6 +620,19 @@ function drawJoint(ctx, j, px, state, physics) {
       ctx.strokeStyle = '#6d4c41'; ctx.lineWidth = 3 * px;
       ctx.beginPath(); ctx.moveTo(a.x, a.y); ctx.lineTo(b.x, b.y); ctx.stroke();
       dot(ctx, a, px); dot(ctx, b, px); break;
+    case 'pulley': {
+      // rope from each thing up over the wheel; the wheel hangs from a little bracket
+      const gA = j.getGroundAnchorA(), gB = j.getGroundAnchorB(), w = sj.p, r = sj.r ?? 0.35;
+      ctx.strokeStyle = '#6d4c41'; ctx.lineWidth = 3 * px;
+      ctx.beginPath(); ctx.moveTo(a.x, a.y); ctx.lineTo(gA.x, gA.y);
+      ctx.arc(w.x, w.y, r, gA.x < w.x ? Math.PI : 0, gA.x < w.x ? 0 : Math.PI, gA.x >= w.x);
+      ctx.lineTo(b.x, b.y); ctx.stroke();
+      ctx.strokeStyle = '#455a64'; ctx.lineWidth = 3 * px;
+      ctx.beginPath(); ctx.moveTo(w.x, w.y); ctx.lineTo(w.x, w.y + r + 0.35); ctx.stroke();
+      ring(ctx, w, r, '#cfd8dc', '#455a64', px);
+      dot(ctx, a, px); dot(ctx, b, px);
+      break;
+    }
   }
   ctx.setLineDash([]);
 }
@@ -690,6 +703,9 @@ function drawPreview(ctx, pv, px) {
     }
   } else if (pv.kind === 'link') {
     ctx.beginPath(); ctx.moveTo(pv.a.x, pv.a.y); ctx.lineTo(pv.b.x, pv.b.y); ctx.stroke();
+  } else if (pv.kind === 'pulleyWheel') {
+    ctx.setLineDash([]);
+    ring(ctx, pv.p, pv.r, 'rgba(207,216,220,.8)', '#455a64', px);
   } else if (pv.kind === 'pinDrag') {
     ctx.setLineDash([]);
     ctx.fillStyle = 'rgba(77,150,255,0.35)';
