@@ -19,6 +19,7 @@ physics.onSensor = (sb, other) => {
   }
 };
 physics.onBreak = () => { sound.snap(); flash('💥 Snap!'); };
+physics.onCrash = () => { sound.shatter(); flash('💥 Driver down! Press ⏹ Stop to try again'); };
 physics.onShatter = (point, sb) => {
   sound.shatter();
   flash(sb.hero ? '💥 Oh no, the hero broke! Press ⏹ Stop to try again' : '💥 Crash! The glass broke');
@@ -61,7 +62,7 @@ export function updateBanner() {
 }
 
 export function checkGoal(dt) {
-  if (state.won) return;
+  if (state.won || physics.crashed) return; // a driver who is down can't win
   const goals = state.scene.bodies.filter((b) => b.kind === 'goal');
   if (!goals.length) return;
   const heroIds = state.scene.bodies.filter((b) => b.hero).map((b) => b.id);

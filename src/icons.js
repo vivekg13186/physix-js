@@ -11,6 +11,7 @@ const PATHS = {
   "flag-tri": "<svg class=\"lucide lucide-flag-triangle-right\" xmlns=\"http://www.w3.org/2000/svg\" width=\"24\" height=\"24\" viewBox=\"0 0 24 24\" fill=\"none\" stroke=\"currentColor\" stroke-width=\"2\" stroke-linecap=\"round\" stroke-linejoin=\"round\" ><path d=\"M6 22V2.8a.8.8 0 0 1 1.17-.71l11.38 5.69a.8.8 0 0 1 0 1.44L6 15.5\" />",
   "pulley": "<circle cx=\"12\" cy=\"6\" r=\"3.5\"/><path d=\"M12 2.5V1\"/><path d=\"M8.5 6v11\"/><path d=\"M15.5 6v7\"/><rect x=\"6\" y=\"17\" width=\"5\" height=\"5\" rx=\"1\"/><rect x=\"13.5\" y=\"13\" width=\"4\" height=\"4\" rx=\"1\"/>",
   "lever": "<path d=\"M2 14 22 8\"/><path d=\"M12 11 8 20h8z\"/>",
+  "bike": "<circle cx=\"5.5\" cy=\"17.5\" r=\"3.5\"/><circle cx=\"18.5\" cy=\"17.5\" r=\"3.5\"/><circle cx=\"15\" cy=\"5\" r=\"1\"/><path d=\"M12 17.5V14l-3-3 4-3 2 3h2\"/>",
   "ragdoll": "<circle cx=\"12\" cy=\"4.5\" r=\"2\"/><path d=\"M12 7v7\"/><path d=\"m7 10 5-1.5 5 1.5\"/><path d=\"m9 21 3-7 3 7\"/>",
   "wheel": "<circle cx=\"12\" cy=\"12\" r=\"9\"/><circle cx=\"12\" cy=\"12\" r=\"2\"/><path d=\"M12 3v7M12 14v7M4.2 7.5l6 3.4M13.8 13.1l6 3.4M4.2 16.5l6-3.4M13.8 10.9l6-3.4\"/>",
   "al-bottom": "<svg class=\"lucide lucide-align-end-horizontal\" xmlns=\"http://www.w3.org/2000/svg\" width=\"24\" height=\"24\" viewBox=\"0 0 24 24\" fill=\"none\" stroke=\"currentColor\" stroke-width=\"2\" stroke-linecap=\"round\" stroke-linejoin=\"round\" ><rect width=\"6\" height=\"16\" x=\"4\" y=\"2\" rx=\"2\" /><rect width=\"6\" height=\"9\" x=\"14\" y=\"9\" rx=\"2\" /><path d=\"M22 22H2\" />",

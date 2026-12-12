@@ -3,6 +3,7 @@ import * as sound from './sound.js';
 import { $, nav, openScene, state, stop, updateUI, flash } from './app.js';
 import { createProject, deleteProject, duplicateProject, lastProjectId, listProjects, loadProject, migrateOldWorlds, nextProjectName, projectName, renameProject, cleanName } from './projects.js';
 import { TEMPLATES, emptyScene } from './scene.js';
+import './hillclimb.js'; // adds the hill-climb examples
 import { LEVELS } from './levels.js';
 import { challengeProgress, loadBest, loadLevel } from './challenges.js';
 import { GUIDES, endGuide, startGuide } from './guides.js';
@@ -14,6 +15,7 @@ import { closeFlyout, closeViewMenu } from './ui.js';
 import { icon } from './icons.js';
 
 const EXAMPLES = [
+  ['hillclimb', 'How far can you drive?'], ['dirtbike', 'Ride the hills – don’t flip!'],
   ['drive', 'Drive it with the arrow keys'], ['pinball', 'Flip the flippers with ← and →'],
   ['car', 'A car with two motors'], ['dominoes', 'Knock them all down'], ['pool', 'Things that float and sink'],
   ['lab', 'Every kind of stuff to try'], ['cradle', 'Balls that pass on a swing'],

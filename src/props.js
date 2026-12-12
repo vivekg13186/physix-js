@@ -62,9 +62,10 @@ function keySection(x, isMotor) {
   return '<div class="sec">Keys</div>'
     + keyRow('key', isMotor ? 'Key' : 'Key')
     + keyRow('keyBack', isMotor ? 'Back key' : 'Back key')
+    + ((x.key || x.keyBack) && isMotor ? row('lean', 'Tip when driving', fmt(x.lean ?? 0, 0), { min: 0, max: 500, step: 1, unit: 'N·m', own: x.lean > 0 }) : '')
     + ((x.key || x.keyBack) ? `<div class="prop"><label>How</label><select data-key="keyMode">${modes.map(([m, l]) => `<option value="${m}"${m === mode ? ' selected' : ''}>${l}</option>`).join('')}</select></div>` : '')
     + `<p class="panel-help">Press Play, then hold the key to make it ${isMotor ? 'turn (the back key turns it the other way)' : 'push (the back key pushes the other way)'}.
-      ${isMotor ? '<b>Rolls free</b>: when you let go it turns freely, like a car coasting. <b>Stays put</b>: when you let go it holds still, good for arms and cranes. ' : ''}<b>On / off</b>: each press switches it.
+      ${isMotor ? '<b>Tip when driving</b> also tips the shape it is on (nose up with the key, down with the back key), to balance a car in the air. ' : ''}${isMotor ? '<b>Rolls free</b>: when you let go it turns freely, like a car coasting. <b>Stays put</b>: when you let go it holds still, good for arms and cranes. ' : ''}<b>On / off</b>: each press switches it.
       On a tablet, buttons for the keys show up at the bottom. Arrow keys, letters and numbers work.</p>`;
 }
 // waiting for the next key press to set one
@@ -143,6 +144,14 @@ function renderJoint(box, tgt, force) {
         + `<p class="panel-help">Limits stop it bending past an angle, measured from how it is now – like a knee or an elbow.
           Stiffness makes it hard to turn: 0 swings freely, higher holds its pose.</p>`;
     }
+    if (j.kind === 'hinge' || j.kind === 'motor') {
+      const springy = j.spring > 0;
+      html += '<div class="sec">Suspension</div>'
+        + `<label class="check"><input type="checkbox" data-key="springy"${springy ? ' checked' : ''}> Springy – the wheel can bounce up and down</label>`
+        + (springy ? row('spring', 'Stiffness', fmt(j.spring, 1), { min: 0.5, max: 20, step: 0.5, unit: 'Hz', slider: true })
+            + row('springDamp', 'Damping', fmt(j.springDamp ?? 0.7), { min: 0, max: 1, step: 0.05, slider: true })
+            + '<p class="panel-help">Like a car\'s shock absorbers: the wheel can move up and down along the shape\'s own “up”. Stiffness: higher is harder. Damping: 0 keeps bouncing, 1 stops at once. (A springy pin ignores bend limits.)</p>' : '');
+    }
     if (j.kind === 'glue' || j.kind === 'pulley') html += '<p class="panel-help">Nothing to tune here except whether it can break.</p>';
     html += `<div class="sec">Breaking</div><label class="check"><input type="checkbox" data-key="breakable"${j.breakable ? ' checked' : ''}> Breakable – snaps above ${BREAK_FORCE[j.kind] ?? 150} N</label>`;
     if (j.kind === 'spring' || j.kind === 'rope' || j.kind === 'motor') html += `<div class="props-foot"><button id="props-reset" class="text-btn">Reset to normal</button></div>`;
@@ -152,6 +161,7 @@ function renderJoint(box, tgt, force) {
   box.querySelector('select[data-key="dir"]')?.addEventListener('change', (e) => applyJoint('dir', e.target.value));
   box.querySelector('input[data-key="breakable"]')?.addEventListener('change', (e) => applyJoint('breakable', e.target.checked));
   box.querySelector('input[data-key="limited"]')?.addEventListener('change', (e) => applyJoint('limited', e.target.checked));
+  box.querySelector('input[data-key="springy"]')?.addEventListener('change', (e) => applyJoint('springy', e.target.checked));
   box.querySelector('select[data-key="keyMode"]')?.addEventListener('change', (e) => applyJoint('keyMode', e.target.value));
   box.querySelectorAll('[data-keyfor]').forEach((b) => { b.onclick = () => catchKey(b.dataset.keyfor, b, applyJoint); });
   box.querySelectorAll('[data-keyclear]').forEach((b) => { b.onclick = () => applyJoint(b.dataset.keyclear, null); });
@@ -180,6 +190,10 @@ function applyJoint(key, v) {
       const a = (clamp(v, -360, 360) * Math.PI) / 180;
       if (key === 'lo') j.limit[0] = Math.min(a, j.limit[1]); else j.limit[1] = Math.max(a, j.limit[0]);
     }
+    if (key === 'springy') { if (v) { j.spring = 4; j.springDamp = 0.6; } else { delete j.spring; delete j.springDamp; } }
+    if (key === 'spring') j.spring = clamp(v, 0.5, 20);
+    if (key === 'springDamp') j.springDamp = clamp(v, 0, 1);
+    if (key === 'lean') { if (v > 0) j.lean = clamp(v, 0, 5000); else delete j.lean; }
     if (key === 'stiff') { if (v > 0) j.stiff = clamp(v, 0, 10000); else delete j.stiff; }
   });
   renderProps(true);

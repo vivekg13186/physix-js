@@ -32,7 +32,7 @@ export const GROUPS = [
   { id: 'shapes', label: 'Shapes', tools: ['circle', 'box', 'peg', 'triangle', 'draw'] },
   { id: 'structures', label: 'Structures', tools: ['wall', 'platform', 'pen'] },
   { id: 'mechanical', label: 'Mechanical', tools: ['gear', 'pulley', 'lever', 'spring', 'hinge', 'rope', 'rod', 'glue', 'marker'] },
-  { id: 'vehicles', label: 'Vehicles', tools: ['car', 'ragdoll', 'wheel', 'motor', 'rocket'] },
+  { id: 'vehicles', label: 'Vehicles', tools: ['car', 'bike', 'ragdoll', 'wheel', 'motor', 'rocket'] },
   { id: 'forces', label: 'Forces', tools: ['magnet', 'wind', 'water'], actions: ['gravity'] },
   { id: 'materials', label: 'Materials', tools: [], materials: true },
   { id: 'game', label: 'Game', tools: ['goal', 'star', 'button', 'wire'] },
@@ -53,7 +53,8 @@ export const TOOLS = [
   { id: 'gear',   icon: '⚙️', label: 'Gear', ic: 'cog', desc: 'Turns on a pin; gears that touch turn each other', key: 'c', hint: 'Tap for a gear (drag for a bigger one) – put it right next to another gear and they mesh' },
   { id: 'pulley', icon: '🛞', label: 'Pulley', ic: 'pulley', desc: 'A rope over a wheel: one side up, one side down', key: 'o', hint: 'Tap the first thing, then where the wheel hangs, then the second thing' },
   { id: 'lever',  icon: '⚖️', label: 'Lever', ic: 'lever', desc: 'A plank that tips on a pivot', key: 'j', hint: 'Drag to draw the plank – it tips on a pivot under its middle' },
-  { id: 'car',    icon: '🚗', label: 'Car', ic: 'car', desc: 'A car you drive with the arrow keys', key: '', hint: 'Tap where the car should go – then press Play and hold → to drive' },
+  { id: 'car',    icon: '🚗', label: 'Car', ic: 'car', desc: 'A jeep you drive with the arrow keys', key: '', hint: 'Tap where the car should go – then press Play and hold → to drive (← → also tip it in the air)' },
+  { id: 'bike',   icon: '🏍️', label: 'Bike', ic: 'bike', desc: 'A dirt bike you ride with the arrow keys', key: '', hint: 'Tap where the bike should go – then press Play and hold → to ride (← → lean it)' },
   { id: 'ragdoll', icon: '🧍', label: 'Ragdoll', ic: 'ragdoll', desc: 'A floppy person to drop, throw and crash', key: 'u', hint: 'Tap where the ragdoll should stand – then press Play and fling it with ✋' },
   { id: 'wheel',  icon: '🛞', label: 'Wheel', ic: 'wheel', desc: 'Tap a shape to give it a wheel on an axle', key: 'h', hint: 'Tap on a shape to put a wheel there (drag for a bigger wheel) – add a Motor to make it drive' },
   { id: 'magnet', icon: '🧲', label: 'Magnet', ic: 'magnet', desc: 'A magnet block: pulls metal', key: 'z', hint: 'Tap for a magnet (drag to size it) – it pulls metal and other magnets' },
@@ -146,6 +147,7 @@ export function save() {
 export function openScene(scene, { projectId = null, name = '' } = {}) {
   if (state.mode === 'run') stop();
   state.scene = clone(scene);
+  state.odoBest = 0;
   state.projectId = projectId;
   state.projectName = name;
   if (projectId) rememberLast(projectId);
@@ -259,6 +261,9 @@ export function togglePlay() {
     state.paused = false;
     state.selectedId = null;
     state.selectedJointId = null;
+    const followed = state.scene.followId && physics.bodies.get(state.scene.followId);
+    state.odoStart = followed ? followed.getPosition().x : 0; // 📏 the distance meter counts from here
+    state.odoCrashAt = null;
     const keys = physics.controlKeys();
     if (keys.length) flash(`⌨️ Hold ${keys.map(keyLabel).join(' ')} to drive – or tap the buttons below`);
   } else {

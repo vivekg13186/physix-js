@@ -1,7 +1,7 @@
 // The frame loop: physics steps, smooth drawing, camera, trails, motor/rocket sounds, collision sounds.
 import * as sound from './sound.js';
 import { render } from './render.js';
-import { MAX_STEPS_PER_FRAME, STEP, cam, canvas, ctx, physics, state } from './app.js';
+import { $, MAX_STEPS_PER_FRAME, STEP, cam, canvas, ctx, physics, state } from './app.js';
 import { gesture } from './input.js';
 import { checkGoal } from './challenges.js';
 import { recordGraph, drawGraph } from './learn.js';
@@ -113,5 +113,25 @@ export function frame(now) {
     render(ctx, canvas, cam, physics, state);
   });
   drawGraph();
+  updateOdometer();
   requestAnimationFrame(frame);
+}
+
+// 📏 how far the followed car has got (hill climb), and the best this time
+let odoShown = '';
+function updateOdometer() {
+  const on = state.mode === 'run' && state.scene.odometer && state.scene.followId;
+  const b = on && physics.bodies.get(state.scene.followId);
+  const el = $('odometer');
+  if (!b) { if (!el.hidden) el.hidden = true; return; }
+  const now = Math.max(0, Math.floor(b.getPosition().x - (state.odoStart || 0)));
+  const d = physics.crashed ? (state.odoCrashAt ??= now) : now; // stops counting where the driver went down
+  if (!physics.crashed) state.odoBest = Math.max(state.odoBest || 0, d);
+  const text = `${physics.crashed ? '💥 ' : ''}${d} m|best ${state.odoBest} m`;
+  if (text === odoShown && !el.hidden) return;
+  odoShown = text;
+  el.hidden = false;
+  el.classList.toggle('down', !!physics.crashed);
+  el.querySelector('b').textContent = text.split('|')[0];
+  el.querySelector('span').textContent = text.split('|')[1];
 }

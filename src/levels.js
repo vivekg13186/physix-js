@@ -1,6 +1,7 @@
 // Challenge levels. Level parts are `locked` (can't be moved or erased);
 // the 👑 hero has to reach the 🎯 goal. Stars are a bonus.
 import { emptyScene, circle, box, line, poly, water, goal, star, joint, button, wire } from './scene.js';
+import { jeep, hills } from './hillclimb.js';
 
 const lock = (b) => ({ ...b, locked: true });
 const wall = (x, y, w, h, color = '#8d6e63') => lock({ ...box(x, y, w, h, 'normal', color), fixed: true });
@@ -152,6 +153,25 @@ export const LEVELS = [
           joint('motor', car.id, { x: -1.1, y: -0.9 }, w1.id, { x: 0, y: 0 }, { speed: -8, ...keys }),
           joint('motor', car.id, { x: 1.1, y: -0.9 }, w2.id, { x: 0, y: 0 }, { speed: -8, ...keys }),
         ],
+      });
+    },
+  },
+  {
+    id: 'hills', title: 'Hill climb', icon: '🏔️',
+    goalText: 'Drive over the hills to the 🎯 flag. ← → also tip the car in the air – don’t land on your head!',
+    make() {
+      const v = jeep(-10, 0), h = hills(-6, 150, 3, 0.55);
+      const body = v.bodies.find((b) => b.kind === 'poly');
+      const e = h.end;
+      return level('hills', {
+        goalText: this.goalText,
+        blockedTools: ['rocket', 'motor', 'car', 'bike', 'wheel'],
+        bodies: [
+          ...v.bodies.map((b) => (b === body ? hero(b) : lock(b))), ...h.bodies.map(lock),
+          lock(goal(e.x - 4, e.y + 1.6, 3, 3)),
+          ...[35, 75, 115].map((x) => lock(star(x, h.heightAt(x) + 2.2))),
+        ],
+        joints: v.joints,
       });
     },
   },

@@ -324,7 +324,7 @@ export function selectTool(id) {
   state.wireFirst = null;
   state.pulleyStep = null;
   state.preview = null;
-  if (id === 'car' || id === 'ragdoll') state.partId = id;
+  if (id === 'car' || id === 'bike' || id === 'ragdoll') state.partId = id;
   if (id !== 'select') state.multi.clear();
   if (id !== 'hand') { state.selectedId = null; state.selectedJointId = null; }
   updateUI();

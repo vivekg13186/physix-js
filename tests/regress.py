@@ -63,7 +63,7 @@ with sync_playwright() as p:
     pg.goto(URL); pg.evaluate("localStorage.clear(); localStorage.setItem('physix.panel', 'none')"); pg.goto(URL); pg.wait_for_timeout(600)
     check('opens on the start page: projects, challenges, examples, guides, tour offer',
           pg.is_visible('#home') and not pg.is_visible('#topbar') and pg.locator('#project-list .card.new').count() == 1
-          and pg.locator('#challenge-list .card').count() == 9 and pg.locator('#example-list .card').count() == 7
+          and pg.locator('#challenge-list .card').count() == 10 and pg.locator('#example-list .card').count() == 9
           and pg.locator('#learn-list .card').count() == 7 and pg.is_visible('#welcome'))
     pg.wait_for_timeout(400)
     check('start page cards have pictures', pg.evaluate("[...document.querySelectorAll('#home canvas.thumb')].filter(c => c.width > 0).length") >= 13)
@@ -384,10 +384,10 @@ with sync_playwright() as p:
     # ---- 🧩 parts: picker, placing, groups
     fresh(pg, 'empty')
     tool(pg, 'p'); pg.wait_for_timeout(400)
-    check('parts picker shows 18 parts with drawn pictures', pg.locator('.part-card').count() == 18 and pg.locator('.part-card canvas[data-drawn]').count() == 18)
+    check('parts picker shows 19 parts with drawn pictures', pg.locator('.part-card').count() == 19 and pg.locator('.part-card canvas[data-drawn]').count() == 19)
     pg.locator('[data-part="car"]').click(); pg.mouse.click(400, 630)
     car = scene(pg, "(()=>{const g=s.bodies.find(b=>b.group).group; return {n:s.bodies.filter(b=>b.group===g).length, motors:s.joints.filter(j=>j.kind==='motor').length}})()")
-    check('placing a car adds one grouped machine', car == {'n': 3, 'motors': 2}, car)
+    check('placing a car adds one grouped machine', car == {'n': 5, 'motors': 2}, car)
     pos = lambda: scene(pg, "s.bodies.filter(b=>b.group).map(b=>[+b.x.toFixed(2), +b.y.toFixed(2), +(b.angle||0).toFixed(3)])")
     p0 = pos(); tool(pg, '1'); drag(pg, [(400, 568), (520, 508)])
     p1 = pos()
@@ -396,15 +396,16 @@ with sync_playwright() as p:
     pg.click('[data-act="rotl"]'); p2 = pos()
     check('turning a part turns every piece around its middle', all(abs(b[2] - a[2] - 0.262) < 0.01 for a, b in zip(p1, p2)) and p2[1][:2] != p1[1][:2])
     pg.click('[data-act="copy"]')
-    check('copy makes a second machine with its motors', scene(pg, "[s.bodies.filter(b=>b.group).length, s.joints.filter(j=>j.kind==='motor').length, new Set(s.bodies.map(b=>b.group).filter(Boolean)).size]") == [6, 4, 2])
+    check('copy makes a second machine with its motors', scene(pg, "[s.bodies.filter(b=>b.group).length, s.joints.filter(j=>j.kind==='motor').length, new Set(s.bodies.map(b=>b.group).filter(Boolean)).size]") == [10, 4, 2])
     pg.click('[data-act="ungroup"]')
-    check('take apart ungroups the pieces', scene(pg, "s.bodies.filter(b=>b.group).length") == 3)
+    check('take apart ungroups the pieces', scene(pg, "s.bodies.filter(b=>b.group).length") == 5)
     pg.click('[data-act="delete"]')
-    check('deleting a piece of a taken-apart machine deletes only that piece', scene(pg, "s.bodies.length") == 6)
+    check('deleting a piece of a taken-apart machine deletes only that piece', scene(pg, "s.bodies.length") == 10)
     tool(pg, 'e')
-    first_group_body = pg.evaluate("(()=>{const {state,physics,cam}=window.__physix; const b=state.scene.bodies.find(b=>b.group); const r=document.getElementById('canvas').getBoundingClientRect(); return [r.left + r.width/2 + (b.x-cam.x)*cam.scale, r.top + r.height/2 - (b.y-cam.y)*cam.scale]})()")
+    first_group_body = pg.evaluate("(()=>{const {state,physics,cam}=window.__physix; const b=state.scene.bodies.find(b=>b.group&&b.kind==='poly'); const r=document.getElementById('canvas').getBoundingClientRect(); return [r.left + r.width/2 + (b.x-cam.x)*cam.scale, r.top + r.height/2 - (b.y-cam.y)*cam.scale]})()")
+    motors_before = scene(pg, "s.joints.filter(j=>j.kind==='motor').length")
     pg.mouse.click(*first_group_body)
-    check('erasing a part erases the whole machine', scene(pg, "s.bodies.filter(b=>b.group).length") == 0 and scene(pg, "s.joints.filter(j=>j.kind==='motor').length") == 0)
+    check('erasing a part erases the whole machine', scene(pg, "s.bodies.filter(b=>b.group).length") == 0 and scene(pg, "s.joints.filter(j=>j.kind==='motor').length") == motors_before - 2)
     # bridge: background pins follow when the bridge is moved
     fresh(pg, 'empty'); tool(pg, 'p'); pg.locator('[data-part="bridge"]').click(); pg.mouse.click(640, 630)
     a0 = scene(pg, "s.joints.filter(j=>!j.a||!j.b).map(j=>j.a?j.lb:j.la).map(p=>[+p.x.toFixed(2),+p.y.toFixed(2)])")
@@ -501,7 +502,7 @@ with sync_playwright() as p:
     car = scene(pg, "(()=>{const g=s.bodies.filter(b=>b.group); return g.map(b=>+b.y.toFixed(2))})()")
     box_bottom = scene(pg, "(()=>{const b=s.bodies.find(b=>b.kind==='box'&&!b.group); return +(b.y-b.h/2).toFixed(2)})()")
     wheel_bottom = scene(pg, "(()=>{const w=s.bodies.filter(b=>b.group&&b.kind==='circle'); return +(w[0].y-w[0].r).toFixed(2)})()")
-    check('lining up keeps a machine in one piece', car[1] == car[2] and abs(box_bottom - wheel_bottom) < 0.01, [car, box_bottom, wheel_bottom])
+    check('lining up keeps a machine in one piece', car[0] == car[1] and abs(box_bottom - wheel_bottom) < 0.01, [car, box_bottom, wheel_bottom])
 
     # ---- a windmill built by hand: tower (stuck) + blade + motor, then a second blade glued across
     fresh(pg, 'empty')
@@ -731,7 +732,7 @@ with sync_playwright() as p:
           groups == ['move', 'select', 'shapes', 'structures', 'mechanical', 'vehicles', 'forces', 'materials', 'game', 'parts', 'erase'], groups)
     flys = pg.evaluate("Object.fromEntries([...document.querySelectorAll('.flyout')].map(f => [f.dataset.flyout, [...f.querySelectorAll('[data-tool],[data-mat],[data-action]')].map(b => b.dataset.tool || b.dataset.mat || b.dataset.action)]))")
     check('each category has its things', flys['shapes'] == ['circle', 'box', 'peg', 'triangle', 'draw'] and flys['structures'] == ['wall', 'platform', 'pen']
-          and flys['mechanical'][:4] == ['gear', 'pulley', 'lever', 'spring'] and flys['vehicles'] == ['car', 'ragdoll', 'wheel', 'motor', 'rocket']
+          and flys['mechanical'][:4] == ['gear', 'pulley', 'lever', 'spring'] and flys['vehicles'] == ['car', 'bike', 'ragdoll', 'wheel', 'motor', 'rocket']
           and flys['forces'] == ['magnet', 'wind', 'water', 'gravity'] and flys['materials'][:5] == ['normal', 'wood', 'metal', 'rubber', 'ice'], flys)
     def T(x, y):
         return pg.evaluate(f"""(() => {{ const r = document.getElementById('canvas').getBoundingClientRect(), c = window.__physix.cam;
@@ -887,7 +888,7 @@ with sync_playwright() as p:
     check('holding the on-screen ← button backs the car up', lit and x3 < x2 - 0.8, (x2, x3))
     pg.click('#btn-stop'); pg.wait_for_timeout(100)
     check('the buttons go away when it stops', not pg.is_visible('#controls'))
-    car = pg.evaluate("window.__physix.buildPart('car', 0, 0).joints.map(j => [j.key, j.keyBack, j.keyMode])")
+    car = pg.evaluate("window.__physix.buildPart('car', 0, 0).joints.filter(j => j.kind === 'motor').map(j => [j.key, j.keyBack, j.keyMode])")
     check('the Car part comes with the arrow keys', car == [['ArrowRight', 'ArrowLeft', 'hold']] * 2, car)
     # the three ways a key can work a motor: hold (rolls free), hold still (brake), tap on/off
     pg.evaluate("""(() => { const P = window.__physix, s = P.emptyScene();
@@ -951,6 +952,90 @@ with sync_playwright() as p:
     except Exception: won = False
     pg.keyboard.up('ArrowRight')
     check('"Drive home": hold → and the car reaches the flag', won)
+    if pg.is_visible('#win'): pg.click('#win-keep')
+    pg.wait_for_timeout(100)
+    if pg.evaluate("window.__physix.state.mode") == 'run': pg.click('#btn-stop')
+
+    # ---- 🏔️ hill climb: springy wheels, leaning, "Driver down!", the distance meter
+    fresh(pg)
+    example(pg, 'hillclimb')
+    hc = pg.evaluate("""(() => { const P = window.__physix, s = P.state.scene;
+      return { springy: s.joints.filter(j => j.kind === 'motor' && j.spring > 0).length, head: s.bodies.filter(b => b.head).length,
+               fill: s.bodies.filter(b => b.kind === 'line' && b.fill).length, odo: !!s.odometer,
+               types: [...P.physics.jointsById.values()].filter(j => j.getUserData().spring > 0).map(j => j.getType()) }; })()""")
+    check('the Hill climb example: a jeep on springy wheels, a driver, filled hills, a distance meter',
+          hc['springy'] == 2 and hc['head'] == 1 and hc['fill'] >= 3 and hc['odo'] and hc['types'] == ['wheel-joint'] * 2, hc)
+    pg.click('#btn-play'); pg.wait_for_timeout(600)
+    sus0 = pg.evaluate("(() => [...window.__physix.physics.jointsById.values()].filter(j => j.getUserData().spring > 0).map(j => j.getJointTranslation()))()")
+    pg.keyboard.down('ArrowRight'); pg.wait_for_timeout(2500); pg.keyboard.up('ArrowRight')
+    odo = pg.inner_text('#odometer b')
+    check('the suspension is squashed by the jeep\'s weight', all(abs(t) > 0.01 for t in sus0), sus0)
+    check('the distance meter counts the metres driven', pg.is_visible('#odometer') and odo.endswith(' m') and int(odo.split()[0]) > 8, odo)
+    pg.click('#btn-stop'); pg.wait_for_timeout(100)
+    check('the distance meter hides when it stops', not pg.is_visible('#odometer'))
+    # leaning: with no gravity, → tips the jeep nose-up and ← nose-down
+    pg.evaluate("""(() => { const P = window.__physix, s = P.emptyScene(), v = P.buildPart('car', 0, 4);
+      s.gravity = false; s.bodies.push(...v.bodies); s.joints.push(...v.joints); s.followId = v.bodies.find(b => b.kind === 'poly').id;
+      P.openScene(s, { name: 'lean' }); })()""")
+    spin = "(() => { const P = window.__physix; return P.physics.bodies.get(P.state.scene.followId).getAngularVelocity(); })()"
+    pg.click('#btn-play'); pg.wait_for_timeout(200)
+    pg.keyboard.down('ArrowRight'); pg.wait_for_timeout(500); w1 = pg.evaluate(spin); pg.keyboard.up('ArrowRight')
+    pg.keyboard.down('ArrowLeft'); pg.wait_for_timeout(900); w2 = pg.evaluate(spin); pg.keyboard.up('ArrowLeft')
+    check('→ tips the car nose-up and ← nose-down (to balance it in the air)', w1 > 0.3 and w2 < -0.1, (w1, w2))
+    pg.click('#btn-stop'); pg.wait_for_timeout(100)
+    # landing on its head: Driver down, the keys stop working
+    pg.evaluate("""(() => { const P = window.__physix, s = P.emptyScene(), v = P.buildPart('car', 0, 3);
+      const cx = 0, cy = 4;  // turn the whole jeep upside down
+      for (const b of v.bodies) { b.x = 2 * cx - b.x; b.y = 2 * cy - b.y; b.angle = (b.angle || 0) + Math.PI; }
+      s.bodies.push(...v.bodies); s.joints.push(...v.joints); s.followId = v.bodies.find(b => b.kind === 'poly').id; s.odometer = true;
+      P.openScene(s, { name: 'crash' }); })()""")
+    pg.click('#btn-play'); pg.wait_for_timeout(1500)
+    crashed = pg.evaluate("window.__physix.physics.crashed")
+    hint = pg.inner_text('#hint')
+    pg.keyboard.down('ArrowRight'); pg.wait_for_timeout(200)
+    still_off = not pg.evaluate("(() => { const P = window.__physix; return P.state.scene.joints.some(j => j.kind === 'motor' && P.physics.isOn(j.id)); })()")
+    pg.keyboard.up('ArrowRight')
+    check('landing on the driver\'s head: "Driver down!" and the keys stop working', crashed and 'Driver down' in hint and still_off and '💥' in pg.inner_text('#odometer'), hint)
+    pg.click('#btn-stop'); pg.wait_for_timeout(100)
+    check('Stop puts the driver back up', not pg.evaluate("window.__physix.physics.crashed"))
+    # the bike rides
+    example(pg, 'dirtbike'); pg.click('#btn-play'); pg.wait_for_timeout(300)
+    bx0 = carx(); pg.keyboard.down('ArrowRight'); pg.wait_for_timeout(3000); pg.keyboard.up('ArrowRight'); bx1 = carx()
+    check('the dirt bike rides with → without flipping', bx1 - bx0 > 5 and not pg.evaluate("window.__physix.physics.crashed"), (bx0, bx1))
+    pg.click('#btn-stop'); pg.wait_for_timeout(100)
+    bk = pg.evaluate("window.__physix.buildPart('bike', 0, 0).joints.filter(j => j.spring > 0).length")
+    check('the Bike part has springy wheels', bk == 2, bk)
+    # Properties: suspension and tipping
+    pg.evaluate("""(() => { const P = window.__physix, s = P.emptyScene();
+      s.bodies.push({ id: 'Cb', kind: 'box', x: 0, y: 2, angle: 0, w: 3, h: 0.5, fixed: false, material: 'normal', color: '#f80' },
+                    { id: 'Wh', kind: 'circle', x: 1, y: 1, angle: 0, r: 0.5, fixed: false, material: 'rubber', color: '#333' });
+      s.joints.push({ id: 'Mo', kind: 'motor', a: 'Cb', la: { x: 1, y: -1 }, b: 'Wh', lb: { x: 0, y: 0 }, speed: -6, key: 'ArrowRight' });
+      P.openScene(s, { name: 'sus' }); P.state.tool = 'hand'; P.state.selectedJointId = 'Mo'; P.showEditor(); })()""")
+    if not pg.is_visible('#props'): pg.click('#inspector [data-act="props"]')
+    pg.wait_for_timeout(100)
+    pg.click('#props input[data-key="springy"]'); pg.wait_for_timeout(100)
+    for k, v in (('spring', 6), ('springDamp', 0.4), ('lean', 12)):
+        el = pg.locator(f'#props input[type=number][data-key="{k}"]'); el.fill(str(v)); el.press('Enter'); pg.wait_for_timeout(80)
+    mj = scene(pg, "s.joints[0]")
+    check('Properties makes a wheel springy and sets how much the key tips the car', (mj.get('spring'), mj.get('springDamp'), mj.get('lean')) == (6, 0.4, 12), mj)
+    clean = pg.evaluate("(() => { const P = window.__physix, v = P.buildPart('car', 0, 0), s = P.emptyScene(); s.bodies.push(...v.bodies, { id: 'L', kind: 'line', x: 0, y: 0, angle: 0, points: [{x:0,y:0},{x:5,y:1}], fixed: true, material: 'normal', color: '#6abf4b', fill: true }); s.joints.push(...v.joints); s.odometer = true; s.followId = v.bodies[2].id; const c = P.sanitizeScene(s); return { spring: c.joints.filter(j => j.spring).length, lean: c.joints.filter(j => j.lean).length, quiet: c.joints.filter(j => j.quiet).length, head: c.bodies.filter(b => b.head).length, fill: c.bodies.filter(b => b.fill).length, odo: c.odometer }; })()")
+    check('share links keep springs, tipping, the driver\'s head, filled hills and the meter', clean == {'spring': 2, 'lean': 1, 'quiet': 2, 'head': 1, 'fill': 1, 'odo': True}, clean)
+    # the Hill climb challenge can be won by driving carefully
+    lv = pg.evaluate("window.__physix.LEVELS.findIndex(l => l.id === 'hills')"); level(pg, lv)
+    pg.click('#btn-play')
+    st = "(() => { const P = window.__physix, b = P.physics.bodies.get(P.state.scene.followId); return [b.getAngle(), P.physics.crashed]; })()"
+    held = None; won = False
+    for _ in range(450):
+        a, cr = pg.evaluate(st)
+        want = 'ArrowLeft' if a > 0.45 else 'ArrowRight'
+        if want != held:
+            if held: pg.keyboard.up(held)
+            pg.keyboard.down(want); held = want
+        pg.wait_for_timeout(80)
+        if pg.is_visible('#win'): won = True; break
+        if cr: break
+    if held: pg.keyboard.up(held)
+    check('"Hill climb": drive carefully (ease off when the nose lifts) and reach the flag', won)
     if pg.is_visible('#win'): pg.click('#win-keep')
     pg.wait_for_timeout(100)
     if pg.evaluate("window.__physix.state.mode") == 'run': pg.click('#btn-stop')

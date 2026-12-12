@@ -88,6 +88,8 @@ export function sanitizeScene(raw) {
       sb.points = b.points.slice(0, 200).map(pt);
       if (b.kind === 'poly' && sb.points.length < 3) continue;
     }
+    if (b.head === true) sb.head = true;
+    if (b.kind === 'line' && b.fill === true) sb.fill = true;
     if (b.kind === 'button') { sb.w = 1.2; sb.h = 0.4; sb.action = ACTIONS.has(b.action) ? b.action : 'start'; }
     if (b.kind === 'box' && b.rod) sb.rod = true;
     for (const [k, lo, hi] of [['density', 0.01, 20], ['friction', 0, 2], ['restitution', 0, 1], ['gravityScale', -5, 5], ['vx', -100, 100], ['vy', -100, 100]]) {
@@ -122,7 +124,9 @@ export function sanitizeScene(raw) {
       const lo = num(j.limit[0], -6.3, 6.3), hi = num(j.limit[1], -6.3, 6.3);
       sj.limit = [Math.min(lo, hi), Math.max(lo, hi)];
     }
-    if (j.kind === 'hinge' && j.quiet) sj.quiet = true;
+    if ((j.kind === 'hinge' || j.kind === 'glue') && j.quiet) sj.quiet = true;
+    if ((j.kind === 'hinge' || j.kind === 'motor') && j.spring > 0) { sj.spring = num(j.spring, 0.5, 20, 4); sj.springDamp = num(j.springDamp, 0, 1, 0.7); }
+    if (j.kind === 'motor' && j.lean > 0) sj.lean = num(j.lean, 0, 5000, 0);
     if (j.kind === 'hinge' && j.stiff > 0) sj.stiff = num(j.stiff, 0, 10000);
     if (j.locked) sj.locked = true;
     joints.push(sj);
@@ -141,6 +145,7 @@ export function sanitizeScene(raw) {
   }
   const scene = { version: 1, gravity: raw.gravity !== false, bodies, joints, thrusters, wires };
   if (ids.has(id(raw.followId))) scene.followId = id(raw.followId);
+  if (raw.odometer === true) scene.odometer = true;
   if (text(raw.level, 40)) scene.level = text(raw.level, 40);
   if (text(raw.goalText, 200)) scene.goalText = text(raw.goalText, 200);
   if (Array.isArray(raw.blockedTools)) scene.blockedTools = raw.blockedTools.filter((t) => typeof t === 'string').slice(0, 30).map((t) => t.slice(0, 20));

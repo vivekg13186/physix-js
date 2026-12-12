@@ -295,10 +295,18 @@ function drawBody(ctx, body, px, state) {
       }
     } else if (type === 'chain') {
       const v = shape.m_vertices;
+      if (sb.fill) {
+        // 🏔️ filled hills: earth down to the ground, grass on top
+        const bottom = -pos.y - 0.4, n = shape.m_count;
+        ctx.beginPath(); ctx.moveTo(v[0].x, bottom);
+        for (let i = 0; i < n; i++) ctx.lineTo(v[i].x, v[i].y);
+        ctx.lineTo(v[n - 1].x, bottom); ctx.closePath();
+        ctx.fillStyle = '#a1785a'; ctx.fill();
+      }
       ctx.beginPath(); ctx.moveTo(v[0].x, v[0].y);
       for (let i = 1; i < shape.m_count; i++) ctx.lineTo(v[i].x, v[i].y);
       ctx.strokeStyle = selected ? '#1a1a2e' : sb.color;
-      ctx.lineWidth = 0.22;
+      ctx.lineWidth = sb.fill ? 0.35 : 0.22;
       ctx.stroke();
     }
     ctx.setLineDash([]);
@@ -375,7 +383,7 @@ function drawStar(ctx, sb, px, time) {
 const KEY_GLYPH = { ArrowLeft: '←', ArrowRight: '→', ArrowUp: '↑', ArrowDown: '↓' };
 function drawKeyBadges(ctx, physics, px) {
   for (const c of physics.controlled()) {
-    const at = c.body ? physics.rocketPose(c)?.p : physics.jointsById.get(c.id)?.getAnchorA();
+    const at = c.body ? physics.rocketPose(c)?.p : physics.jointsById.get(c.id)?.getAnchorB();
     if (!at) continue;
     const keys = [c.key, c.keyBack].filter(Boolean);
     const ord = ['ArrowLeft', 'ArrowRight', 'ArrowUp', 'ArrowDown'];
@@ -588,7 +596,8 @@ function drawPin(ctx, x, y, px) {
 function drawJoint(ctx, j, px, state, physics) {
   const sj = j.getUserData();
   if (!sj) return;
-  const a = j.getAnchorA(), b = j.getAnchorB();
+  // a springy axle's pin rides with the wheel (anchor B), not with the car body
+  const a = sj.spring > 0 && (sj.kind === 'hinge' || sj.kind === 'motor') ? j.getAnchorB() : j.getAnchorA(), b = j.getAnchorB();
   ctx.lineCap = 'round';
 
   if (state.mode === 'edit' && state.selectedJointId === sj.id) {
@@ -625,6 +634,7 @@ function drawJoint(ctx, j, px, state, physics) {
       break;
     }
     case 'glue': {
+      if (sj.quiet) break; // glue inside a ready-made vehicle isn't drawn
       // a purple glue stick between the two spots that were tapped
       const pa = physics.anchorPoint(sj.a, sj.la) || a, pb = physics.anchorPoint(sj.b, sj.lb) || a;
       if (Math.hypot(pa.x - pb.x, pa.y - pb.y) > 0.05) {

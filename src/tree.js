@@ -266,7 +266,7 @@ function jointDetails(j) {
       const f = pj.getReactionForce(60), force = Math.hypot(f.x, f.y);
       liveRows.push(field('Pull / push', `${fmt(force, 1)} N`));
       if (j.breakable) liveRows.push(`<div class="meter"><div style="width:${Math.min(100, (force / BREAK_FORCE[j.kind]) * 100).toFixed(0)}%"></div></div>`);
-      if (j.kind === 'hinge' || j.kind === 'motor') liveRows.push(field('Turned', `${fmt(pj.getJointAngle() * 180 / Math.PI, 0)}°`), field('Turning', `${fmt(pj.getJointSpeed() * 60 / (2 * Math.PI), 0)} rpm`));
+      if ((j.kind === 'hinge' || j.kind === 'motor') && pj.getJointAngle) liveRows.push(field('Turned', `${fmt(pj.getJointAngle() * 180 / Math.PI, 0)}°`), field('Turning', `${fmt(pj.getJointSpeed() * 60 / (2 * Math.PI), 0)} rpm`));
       if (j.kind === 'motor') liveRows.push(field('Motor', pj.isMotorEnabled() ? 'on' : 'off (waiting for button)'));
       if (j.kind === 'spring' || j.kind === 'rope') { const a = pj.getAnchorA(), b = pj.getAnchorB(); liveRows.push(field('Length now', `${fmt(Math.hypot(a.x - b.x, a.y - b.y))} m`)); }
     }

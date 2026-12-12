@@ -3,7 +3,7 @@
 // (rockets, water, breakable joints) and answers hit-test questions.
 import {
   World, Circle, Box, Chain, Polygon,
-  RevoluteJoint, WeldJoint, DistanceJoint, RopeJoint, MouseJoint, GearJoint, PulleyJoint,
+  RevoluteJoint, WeldJoint, DistanceJoint, RopeJoint, MouseJoint, GearJoint, PulleyJoint, WheelJoint,
 } from 'planck';
 import { MATERIALS, WIND_DIRS, GEAR_PITCH } from './scene.js';
 import { triangulate, signedArea, centroid } from './geometry.js';
@@ -80,6 +80,7 @@ export class Physics {
     this.flipped.clear();
     this.pressCount.clear();
     this.keysDown.clear();
+    this.crashed = false;
     this.world = new World({ gravity: { x: 0, y: scene.gravity ? -10 : 0 } });
     this.anchor = this.world.createBody();
     this.bodies.clear();
@@ -101,6 +102,9 @@ export class Physics {
       }
       fresh.add(c);
       const A = fA.getBody(), B = fB.getBody();
+      // 🪖 a driver's head touching the ground: "Driver down!" (hill climb)
+      if (A.getUserData()?.head && !B.isDynamic()) this.crash(A.getUserData());
+      else if (B.getUserData()?.head && !A.isDynamic()) this.crash(B.getUserData());
       if ((mat(A).sticky || mat(B).sticky) && (A.isDynamic() || B.isDynamic())) this.stickQueue.push(c);
     });
     // things that turn on the same pin/motor pass through each other (see passThrough below)
@@ -249,7 +253,7 @@ export class Physics {
   }
   hasKey(k) { return this.controlled().some((c) => c.key === k || c.keyBack === k); }
   keyDown(k) {
-    if (this.keysDown.has(k)) return;
+    if (this.keysDown.has(k) || this.crashed) return;
     this.keysDown.add(k);
     for (const c of this.controlled()) {
       if ((c.keyMode || 'hold') !== 'toggle') continue;
@@ -262,7 +266,29 @@ export class Physics {
     }
     this.applyKeys();
   }
-  keyUp(k) { if (this.keysDown.delete(k)) this.applyKeys(); }
+  keyUp(k) { if (this.keysDown.delete(k) && !this.crashed) this.applyKeys(); }
+  // the driver is down: the keys stop working and the motors let go
+  crash(sb) {
+    if (this.crashed || !this.controlled().length) return;
+    this.crashed = true;
+    this.keysDown.clear();
+    for (const c of this.controlled()) { this.off.add(c.id); this.flipped.delete(c.id); this.refreshMotor(c.id); }
+    this.onCrash?.(sb);
+  }
+  // leaning: a keyed motor with `lean` also tips the thing it is on (nose up on → when the wheels drive forward,
+  // nose down on ←), so a hill-climb car or bike can be balanced in the air
+  applyLean() {
+    if (this.crashed || !this.keysDown.size) return;
+    for (const c of this.scene.joints) {
+      if (c.kind !== 'motor' || !(c.lean > 0)) continue;
+      const fwd = !!c.key && this.keysDown.has(c.key), back = !!c.keyBack && this.keysDown.has(c.keyBack);
+      if (fwd === back) continue;
+      const body = c.a && this.bodies.get(c.a);
+      if (!body || !body.isDynamic()) continue;
+      const turn = -Math.sign(c.speed ?? -6) || 1; // the way the body tips when the wheel drives forward
+      body.applyTorque(c.lean * turn * (fwd ? 1 : -1), true);
+    }
+  }
   releaseKeys() { if (this.keysDown.size) { this.keysDown.clear(); this.applyKeys(); } }
   applyKeys() {
     for (const c of this.controlled()) {
@@ -356,7 +382,15 @@ export class Physics {
     const isGear = (body) => body !== this.anchor && !!body.getUserData()?.gear;
     const swap = (sj.kind === 'hinge' || sj.kind === 'motor') && isGear(A) && !isGear(B);
     const [RA, RB] = swap ? [B, A] : [A, B], sign = swap ? -1 : 1;
-    switch (sj.kind) {
+    // 🛞 a springy axle (suspension): the wheel turns, and can bounce up and down along the shape's own "up"
+    const springy = sj.spring > 0 && (sj.kind === 'hinge' || sj.kind === 'motor') && !isGear(A) && !isGear(B);
+    if (springy) {
+      const axis = RA === this.anchor ? { x: 0, y: 1 } : RA.getWorldVector({ x: 0, y: 1 });
+      j = new WheelJoint({
+        enableMotor: sj.kind === 'motor', motorSpeed: (sj.speed ?? -6) * sign, maxMotorTorque: sj.torque ?? MOTOR_TORQUE,
+        frequencyHz: sj.spring, dampingRatio: sj.springDamp ?? 0.7,
+      }, RA, RB, pB, axis);
+    } else switch (sj.kind) {
       case 'hinge': {
         // a pin can have bend limits (like an elbow) and some stiffness (friction in the joint)
         const def = {};
@@ -465,6 +499,7 @@ export class Physics {
       b.prevPose = { x: p.x, y: p.y, a: b.getAngle() };
     }
     this.applyRockets();
+    this.applyLean();
     this.applyWater();
     this.applyWind();
     this.applyMagnets();

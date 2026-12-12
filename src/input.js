@@ -197,6 +197,7 @@ export function onDown(e) {
       placePulley(sp, solid(hits));
       break;
     case 'car':
+    case 'bike':
     case 'ragdoll':
       state.partId = state.tool;
       gesture = { type: 'part', p: sp, snap };

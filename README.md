@@ -20,8 +20,8 @@ Then open the address Vite prints (usually http://localhost:5173).
 - **My projects** – every world you build is a project that **saves itself** while you build (no Save button).
   Each card shows a picture; its ⋯ menu can Rename, Duplicate, Share, Download as a file and Delete.
   **New project** starts an empty world, and **Open file** (top right) opens a downloaded `.physix.json` as a new project.
-- **Challenges** – nine levels with your best stars and how many you've done.
-- **Start from an example** – Drive me, Pinball, Car, Dominoes, Pool, Lab, Swing balls. An example only becomes a project once you change it.
+- **Challenges** – ten levels with your best stars and how many you've done.
+- **Start from an example** – Hill climb, Dirt bike, Drive me, Pinball, Car, Dominoes, Pool, Lab, Swing balls. An example only becomes a project once you change it.
 - **Learn** – short guides that open a world to practise in and walk you through it step by step (Back / Next):
   the basics (the tour), building a linkage, gears, buttons and wires, driving with the keys, making your own challenge,
   floating and sinking.
@@ -39,7 +39,7 @@ The first time, the start page offers the two-minute **tour**. Old "My worlds" s
   | Shapes | Ball, Box, Circle (a round peg that stays put), Triangle, Draw |
   | Structures | Wall, Platform (both stay put, made of wood), Ramp |
   | Mechanical | Gear, Pulley, Lever, Spring, Pin, Rope, Rod, Glue, Pen |
-  | Vehicles | Car, Ragdoll, Wheel, Motor, Rocket |
+  | Vehicles | Car, Bike, Ragdoll, Wheel, Motor, Rocket |
   | Forces | Magnet, Wind, Water, and a Gravity switch for the whole world |
   | Materials | Normal, Wood, Metal, Rubber, Ice, Bouncy, Heavy, Light, Sticky, Glass, Magnet |
   | Game | Goal, Star, Button, Wire |
@@ -110,7 +110,7 @@ Select a **joint** (✋ tap it) to tune it in Properties:
 *Lever*: drag to draw a plank; it tips on a pivot under its middle. *Wheel*: tap on a shape to put a wheel there on an axle.
 *Ragdoll* (key U, also in Parts): a floppy person whose knees, elbows, hips, shoulders, neck and back bend only the way
 a body does. Drop it, fling it with ✋, or sit it on a car and crash.
-*Car* drops a ready car that you drive with ← → (see *Controls while it plays*); *Magnet* places a magnet block; *Wall* and *Platform* stay put.
+*Car* drops a hill-climb jeep and *Bike* a dirt bike, both driven with ← → (see *Hill climb* below); *Magnet* places a magnet block; *Wall* and *Platform* stay put.
 
 | Stuff | |
 |---|---|
@@ -145,6 +145,16 @@ The 🧪 **Lab** example shows them all, plus an upward wind.
 - Motors can have bend limits like pins: the 🎰 **Pinball** example's flippers swing up while ← / → are held and fall back
   to their stop when you let go. The 🕹️ **Drive me** example is a car with ← → and an ↑ jump rocket, and the
   **Drive home** challenge is won by driving. Keys are kept in share links, so a friend can drive your machine too.
+
+**🏔️ Hill climb** (like Hill Climb Racing):
+- The **Car** (a jeep) and **Bike** (a dirt bike) have **springy wheels** and a driver. Hold **→** to go and **←** to back
+  up. The keys also **tip** the vehicle: → lifts the nose and ← pushes it down, so you can balance it in the air and land on
+  your wheels. If the driver's head touches the ground it's **💥 Driver down!**: the keys stop working until you press Stop.
+- The **Hill climb** and **Dirt bike** examples are 700 m of rolling hills that climb higher and get bigger the further you
+  go, with ⭐ along the way and a **distance meter** at the top (with your best this time). The **Hill climb** challenge is a
+  shorter, gentler track to the 🎯 flag.
+- Any pin or motor can be made springy: select it, press *Properties*, and tick **Suspension → Springy** (stiffness and
+  damping like a spring). A keyed motor's **Tip when driving** sets how strongly its keys tip the shape it is on.
 
 **Machines move as one:** a placed part is one piece. ✋ drags the whole car, ⟲ ⟳ turn it, 🗑 and 🧽 delete all of it, and
 📋 **Copy** makes another one next to it (works on any shape too). ✂️ **Take apart** splits it into loose pieces to tinker with.
@@ -244,6 +254,7 @@ src/challenges.js  Stars, goals, winning, best scores
 src/tutorial.js    The tour (waits for each step) + pointing at buttons inside tool groups
 src/learn.js       Speed/height graph and the Forces view
 src/tree.js        🌳 Inspector: tree of shapes and constraints, details, live values, Checks
+src/hillclimb.js   Hill climb: the jeep and the dirt bike, the hills, the Hill climb and Dirt bike examples
 src/props.js       Properties panel: position, angle, size, mass, density, friction, bounciness, gravity scale, start speed, joint settings
 src/worlds.js      Share links + QR codes, opening shared links, installing as an app
 src/scene.js       Scene model (plain JSON), materials, example worlds
@@ -257,7 +268,7 @@ src/gallery.js     (old "My worlds" storage – no longer used; safe to delete)
 src/sound.js       Synthesized sound effects (Web Audio, no sound files)
 src/vendor/        qrcode-generator (MIT, Kazuhiko Arase)
 public/            App icons, manifest and service worker (offline support)
-tests/regress.py   End-to-end test suite (201 checks)
+tests/regress.py   End-to-end test suite (213 checks)
 tests/devices.py   Layout check on iPad and iPhone sizes (no overflow, touch targets ≥ 44 px, touch works)
 ```
 
@@ -272,7 +283,7 @@ message). Things that fall off the edge of the world are removed while playing a
 `tests/regress.py` drives the real app in a browser and checks every feature: the start page, projects (autosave,
 rename, duplicate, delete, reopen, files), the Back button, guides and the tour, all tools, undo/redo, Play/Stop,
 the inspector, water, breaking joints, buttons and wires, all eight challenges (not winnable by doing nothing, winnable
-with the intended trick), blocked tools, the tutorial, graph and forces, every material and wind, all parts and group moves/copies, selecting several things and saving your own parts, snapping, lining up and arrow keys, shortcut keys, the Inspector and its checks, rods and linkages (hand-built and ready-made), pens, moving pins, rope ends and rod ends, gears (hand-made and ready-made, speeds and directions), key controls (hold, stays put, on/off, rockets, on-screen buttons, tapping buttons, the pinball and the driving challenge), the categories and every new tool (ragdoll, pulley, lever, wheel, gear, wall, platform, triangle, circle, magnet, car), the Properties panel (position, angle, size, joint settings, mass, density, friction, bounciness, gravity scale, start speed), share links, pinch-zoom, smooth camera,
+with the intended trick), blocked tools, the tutorial, graph and forces, every material and wind, all parts and group moves/copies, selecting several things and saving your own parts, snapping, lining up and arrow keys, shortcut keys, the Inspector and its checks, rods and linkages (hand-built and ready-made), pens, moving pins, rope ends and rod ends, gears (hand-made and ready-made, speeds and directions), hill climb (springy wheels, leaning, Driver down, the distance meter, the bike, the challenge), key controls (hold, stays put, on/off, rockets, on-screen buttons, tapping buttons, the pinball and the driving challenge), the categories and every new tool (ragdoll, pulley, lever, wheel, gear, wall, platform, triangle, circle, magnet, car), the Properties panel (position, angle, size, joint settings, mass, density, friction, bounciness, gravity scale, start speed), share links, pinch-zoom, smooth camera,
 limits, and every button.
 
 ```bash

@@ -1,6 +1,7 @@
 // Ready-made parts kids can drop into their world. Each `make(x, y)` builds the part standing
 // on the point (x, y) and returns the pieces; all pieces share a `group` so they move as one.
 import { uid, circle, box, poly, line, joint, rocket, rod, toLocal, gear, gearRadius } from './scene.js';
+import { jeep, bike } from './hillclimb.js';
 
 const fixed = (b) => ({ ...b, fixed: true });
 const ghost = (g) => (b) => ({ ...b, noCollide: g }); // pieces of one machine that must not bump into each other
@@ -60,21 +61,9 @@ export function ragdoll(x, y, colors = {}) {
 
 export const PARTS = [
   { id: 'ragdoll', title: 'Ragdoll', icon: '🧍', make: (x, y) => ragdoll(x, y) },
-  {
-    id: 'car', title: 'Car', icon: '🚗',
-    make(x, y) {
-      const body = box(x, y + 1.55, 3.2, 0.7, 'normal', '#ff6b6b');
-      const w1 = circle(x - 1.1, y + 0.65, 0.65, 'rubber', '#455a64'), w2 = circle(x + 1.1, y + 0.65, 0.65, 'rubber', '#455a64');
-      return {
-        bodies: [body, w1, w2],
-        joints: [
-          // drive it with the arrow keys (or the buttons at the bottom of the screen)
-          joint('motor', body.id, { x: -1.1, y: -0.9 }, w1.id, { x: 0, y: 0 }, { speed: -8, key: 'ArrowRight', keyBack: 'ArrowLeft', keyMode: 'hold' }),
-          joint('motor', body.id, { x: 1.1, y: -0.9 }, w2.id, { x: 0, y: 0 }, { speed: -8, key: 'ArrowRight', keyBack: 'ArrowLeft', keyMode: 'hold' }),
-        ],
-      };
-    },
-  },
+  // drive with ← → (or the buttons at the bottom of the screen); the keys lean it too
+  { id: 'car', title: 'Car', icon: '🚗', make: (x, y) => jeep(x, y) },
+  { id: 'bike', title: 'Bike', icon: '🏍️', make: (x, y) => bike(x, y) },
   {
     id: 'windmill', title: 'Windmill', icon: '🌾',
     make(x, y) {
