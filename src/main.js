@@ -1,5 +1,6 @@
 // Physix entry point: wires everything up, shows the start page and starts the loop.
 import './style.css';
+import { sanitizeScene } from './share.js';
 import { cam, openScene, physics, rebuild, state, updateUI } from './app.js';
 import { setupTutorial } from './tutorial.js';
 import { setupGuides } from './guides.js';
@@ -31,5 +32,5 @@ requestAnimationFrame(frame);
 loadFromHash();
 // test hook: open the app with ?debug to let automated tests look inside
 if (new URLSearchParams(location.search).has('debug')) {
-  window.__physix = { state, physics, cam, checks, PARTS, buildPart, LEVELS, setScene, emptyScene, TEMPLATES, openScene, showEditor, showHome };
+  window.__physix = { sanitizeScene, state, physics, cam, checks, PARTS, buildPart, LEVELS, setScene, emptyScene, TEMPLATES, openScene, showEditor, showHome };
 }

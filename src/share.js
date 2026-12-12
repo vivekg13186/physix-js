@@ -53,6 +53,15 @@ const BODY_KINDS = new Set(['ground', 'circle', 'box', 'poly', 'line', 'water', 
 const WIND = new Set(['left', 'right', 'up', 'down']);
 const ACTIONS = new Set(['start', 'stop', 'flip']);
 const JOINT_KINDS = new Set(['hinge', 'motor', 'glue', 'spring', 'rope', 'pulley']);
+const KEY_RE = /^(Arrow(Left|Right|Up|Down)|[a-z0-9])$/;
+const KEY_MODES = new Set(['hold', 'brake', 'toggle']);
+// a motor's or rocket's control keys, if they are sensible ones
+function keysOf(src, out) {
+  if (typeof src.key === 'string' && KEY_RE.test(src.key)) out.key = src.key;
+  if (typeof src.keyBack === 'string' && KEY_RE.test(src.keyBack)) out.keyBack = src.keyBack;
+  if ((out.key || out.keyBack) && KEY_MODES.has(src.keyMode)) out.keyMode = src.keyMode;
+  return out;
+}
 const num = (v, lo, hi, def = 0) => (Number.isFinite(v) ? Math.min(hi, Math.max(lo, v)) : def);
 const pt = (p) => ({ x: num(p?.x, -2000, 2000), y: num(p?.y, -2000, 2000) });
 const id = (v) => String(v ?? '').slice(0, 40);
@@ -102,12 +111,19 @@ export function sanitizeScene(raw) {
     if (a === undefined || b === undefined) continue;
     const sj = { id: id(j.id), kind: j.kind, a, la: pt(j.la), b, lb: pt(j.lb) };
     if (j.kind === 'motor') sj.speed = num(j.speed, -110, 110, -6);
+    if (j.kind === 'motor') keysOf(j, sj);
     if (j.kind === 'motor' && typeof j.torque === 'number') sj.torque = num(j.torque, 1, 100000, 600);
     if (j.kind === 'spring' && typeof j.stiffness === 'number') sj.stiffness = num(j.stiffness, 0.1, 30, 2.5);
     if (j.kind === 'spring' && typeof j.damping === 'number') sj.damping = num(j.damping, 0, 1, 0.15);
     if ((j.kind === 'spring' || j.kind === 'rope') && typeof j.length === 'number') sj.length = num(j.length, 0.05, 100, 1);
     if (j.kind === 'pulley') { if (!a || !b) continue; sj.p = pt(j.p); sj.r = num(j.r, 0.1, 3, 0.35); }
     if (j.breakable) sj.breakable = true;
+    if ((j.kind === 'hinge' || j.kind === 'motor') && Array.isArray(j.limit) && j.limit.length === 2) {
+      const lo = num(j.limit[0], -6.3, 6.3), hi = num(j.limit[1], -6.3, 6.3);
+      sj.limit = [Math.min(lo, hi), Math.max(lo, hi)];
+    }
+    if (j.kind === 'hinge' && j.quiet) sj.quiet = true;
+    if (j.kind === 'hinge' && j.stiff > 0) sj.stiff = num(j.stiff, 0, 10000);
     if (j.locked) sj.locked = true;
     joints.push(sj);
   }
@@ -115,7 +131,7 @@ export function sanitizeScene(raw) {
   for (const t of (Array.isArray(raw.thrusters) ? raw.thrusters : []).slice(0, 100)) {
     if (!ids.has(id(t?.body))) continue;
     const d = pt(t.dir), len = Math.hypot(d.x, d.y) || 1;
-    thrusters.push({ id: id(t.id), body: id(t.body), local: pt(t.local), dir: { x: d.x / len, y: d.y / len }, power: num(t.power, 0, 5, 1) });
+    thrusters.push(keysOf(t, { id: id(t.id), body: id(t.body), local: pt(t.local), dir: { x: d.x / len, y: d.y / len }, power: num(t.power, 0, 5, 1) }));
   }
   const buttons = new Set(bodies.filter((b) => b.kind === 'button').map((b) => b.id));
   const targets = new Set([...joints.filter((j) => j.kind === 'motor').map((j) => j.id), ...thrusters.map((t) => t.id)]);

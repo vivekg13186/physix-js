@@ -4,7 +4,7 @@ import { toggleTree } from './tree.js';
 import * as sound from './sound.js';
 import { LEVELS, levelIndex } from './levels.js';
 import { MATERIALS, gearRadius, gearTeethFor, nextColor, uid } from './scene.js';
-import { $, GROUPS, LIMITS, LIMIT_MSG, TOOLS, cam, canvas, commit, findBody, findJoint, findRocket, findWire, flash, groupOf, nav, onUpdateUI, physics, redo, registerPartNames, removeBody, state, stop, togglePlay, transformPieces, undo, updateHint, updateUI } from './app.js';
+import { CONTROL_KEY, keyLabel, normKey, $, GROUPS, LIMITS, LIMIT_MSG, TOOLS, cam, canvas, commit, findBody, findJoint, findRocket, findWire, flash, groupOf, nav, onUpdateUI, physics, redo, registerPartNames, removeBody, state, stop, togglePlay, transformPieces, undo, updateHint, updateUI } from './app.js';
 import { anyModalOpen, copyLink, showShare } from './worlds.js';
 import { removeThing } from './input.js';
 import { toggleGraph, renderLearning } from './learn.js';
@@ -324,7 +324,7 @@ export function selectTool(id) {
   state.wireFirst = null;
   state.pulleyStep = null;
   state.preview = null;
-  if (id === 'car') state.partId = 'car';
+  if (id === 'car' || id === 'ragdoll') state.partId = id;
   if (id !== 'select') state.multi.clear();
   if (id !== 'hand') { state.selectedId = null; state.selectedJointId = null; }
   updateUI();
@@ -441,6 +441,13 @@ window.addEventListener('keydown', (e) => {
   if (mod && e.key.toLowerCase() === 'z') { e.preventDefault(); e.shiftKey ? redo() : undo(); return; }
   if (mod && e.key.toLowerCase() === 'y') { e.preventDefault(); redo(); return; }
   if (e.key === ' ') { e.preventDefault(); togglePlay(); return; }
+  // while it plays, the world's own control keys work its motors and rockets (before any shortcut)
+  if (state.mode === 'run' && !mod && physics.hasKey(normKey(e.key))) {
+    e.preventDefault();
+    const k = normKey(e.key);
+    if (!e.repeat) { physics.keyDown(k); markKey(k, true); }
+    return;
+  }
   if (e.key === 'Escape') { state.glueFirst = null; state.wireFirst = null; state.pulleyStep = null; state.preview = null; state.multi.clear(); if (state.mode === 'run') stop(); else { state.selectedId = null; state.selectedJointId = null; updateUI(); } return; }
   if ((e.key === 'Delete' || e.key === 'Backspace') && state.selectedJointId && state.mode === 'edit') {
     removeThing(state.selectedJointId); return;
@@ -465,6 +472,34 @@ window.addEventListener('keydown', (e) => {
   if (t && !mod) selectTool(t.id);
 });
 
+window.addEventListener('keyup', (e) => {
+  const k = normKey(e.key);
+  if (physics.keysDown.has(k)) { physics.keyUp(k); markKey(k, false); }
+});
+window.addEventListener('blur', () => { physics.releaseKeys(); document.querySelectorAll('#controls .down').forEach((b) => b.classList.remove('down')); });
+
+// ---------------------------------------------------------------- ⌨️ on-screen control buttons while it plays
+// one big button per control key (← → on the left for the left thumb, the rest on the right)
+function markKey(k, down) { document.querySelector(`#controls [data-key="${CSS.escape(k)}"]`)?.classList.toggle('down', down); }
+let shownKeys = null;
+function renderPlayControls() {
+  const box = $('controls'), keys = state.mode === 'run' ? physics.controlKeys() : [];
+  box.hidden = !keys.length;
+  const sig = keys.join(',');
+  if (sig === shownKeys) return;
+  shownKeys = sig;
+  const side = (list) => `<div class="ctl-side">${list.map((k) => `<button class="ctl" data-key="${k}" aria-label="${k}">${keyLabel(k)}</button>`).join('')}</div>`;
+  const lr = keys.filter((k) => k === 'ArrowLeft' || k === 'ArrowRight');
+  box.innerHTML = side(lr) + side(keys.filter((k) => !lr.includes(k)));
+  box.querySelectorAll('.ctl').forEach((b) => {
+    const k = b.dataset.key;
+    const up = () => { if (!b.classList.contains('down')) return; b.classList.remove('down'); physics.keyUp(k); };
+    b.onpointerdown = (e) => { e.preventDefault(); b.setPointerCapture?.(e.pointerId); b.classList.add('down'); physics.keyDown(k); };
+    b.onpointerup = up; b.onpointercancel = up; b.onlostpointercapture = up;
+    b.oncontextmenu = (e) => e.preventDefault();
+  });
+}
+onUpdateUI(renderPlayControls);
 onUpdateUI(renderControls);
 onUpdateUI(renderLearning);
 

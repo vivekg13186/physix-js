@@ -50,6 +50,19 @@ export const GUIDES = [
     ],
   },
   {
+    id: 'keys', title: 'Drive with the keys', icon: 'gamepad', color: '#2563eb', time: '3 min', name: 'Key car',
+    desc: 'Give a car arrow keys and drive it yourself.',
+    scene: () => TEMPLATES.car.make(),
+    steps: [
+      ['This car drives off by itself. Let’s give it keys so you can drive it.', null],
+      ['Pick Move and tap one of the car’s motors (the yellow ring on a wheel). Then press Properties in the bar above it.', '[data-group="move"]'],
+      ['Under Keys, press Set key and then press → on your keyboard. Press the Back key button and press ←.', null],
+      ['Do the same for the other motor, so both wheels listen to the keys.', null],
+      ['Press Play and hold → to drive, ← to back up. On a tablet, use the big buttons at the bottom.', '#btn-play'],
+      ['Try How: “holds still when let go” on an arm, or “tap to switch on and off”. Rockets can have keys too!', null],
+    ],
+  },
+  {
     id: 'challenge', title: 'Make your own challenge', icon: 'flag', color: '#ca8a04', time: '4 min', name: 'My challenge',
     desc: 'A hero, a goal and some stars – then share it.',
     scene: emptyScene,

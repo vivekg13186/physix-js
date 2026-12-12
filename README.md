@@ -20,10 +20,11 @@ Then open the address Vite prints (usually http://localhost:5173).
 - **My projects** – every world you build is a project that **saves itself** while you build (no Save button).
   Each card shows a picture; its ⋯ menu can Rename, Duplicate, Share, Download as a file and Delete.
   **New project** starts an empty world, and **Open file** (top right) opens a downloaded `.physix.json` as a new project.
-- **Challenges** – eight levels with your best stars and how many you've done.
-- **Start from an example** – Car, Dominoes, Pool, Lab, Swing balls. An example only becomes a project once you change it.
+- **Challenges** – nine levels with your best stars and how many you've done.
+- **Start from an example** – Drive me, Pinball, Car, Dominoes, Pool, Lab, Swing balls. An example only becomes a project once you change it.
 - **Learn** – short guides that open a world to practise in and walk you through it step by step (Back / Next):
-  the basics (the tour), building a linkage, gears, buttons and wires, making your own challenge, floating and sinking.
+  the basics (the tour), building a linkage, gears, buttons and wires, driving with the keys, making your own challenge,
+  floating and sinking.
 
 The first time, the start page offers the two-minute **tour**. Old "My worlds" saves are turned into projects automatically.
 
@@ -38,7 +39,7 @@ The first time, the start page offers the two-minute **tour**. Old "My worlds" s
   | Shapes | Ball, Box, Circle (a round peg that stays put), Triangle, Draw |
   | Structures | Wall, Platform (both stay put, made of wood), Ramp |
   | Mechanical | Gear, Pulley, Lever, Spring, Pin, Rope, Rod, Glue, Pen |
-  | Vehicles | Car, Wheel, Motor, Rocket |
+  | Vehicles | Car, Ragdoll, Wheel, Motor, Rocket |
   | Forces | Magnet, Wind, Water, and a Gravity switch for the whole world |
   | Materials | Normal, Wood, Metal, Rubber, Ice, Bouncy, Heavy, Light, Sticky, Glass, Magnet |
   | Game | Goal, Star, Button, Wire |
@@ -91,7 +92,7 @@ The first time, the start page offers the two-minute **tour**. Old "My worlds" s
 Values you haven't changed come from the material (shown next to them); a dot marks your own values and
 *Reset* goes back to the material. Picking a new material replaces your own density, friction and bounciness.
 With several things picked (Select), a change goes to all of them. Physix is flat, so mass is density × area as if
-every shape were 1 mm thick.
+every shape were 1.2 mm thick.
 
 Select a **joint** (✋ tap it) to tune it in Properties:
 
@@ -101,12 +102,15 @@ Select a **joint** (✋ tap it) to tune it in Properties:
 | Rope | length |
 | Motor | speed (rpm), direction, strength |
 | Rocket | power |
+| Pin | bend limits (back to / forward to, in degrees), stiffness |
 | Pin, glue, spring, rope | Breakable |
 
 **New tools:** *Gear* taps a gear onto a pin (next to another gear it snaps into mesh; drag for a bigger one).
 *Pulley*: tap the first thing, then where the wheel hangs, then the second thing – the heavier side goes down.
 *Lever*: drag to draw a plank; it tips on a pivot under its middle. *Wheel*: tap on a shape to put a wheel there on an axle.
-*Car* drops a ready car; *Magnet* places a magnet block; *Wall* and *Platform* stay put.
+*Ragdoll* (key U, also in Parts): a floppy person whose knees, elbows, hips, shoulders, neck and back bend only the way
+a body does. Drop it, fling it with ✋, or sit it on a car and crash.
+*Car* drops a ready car that you drive with ← → (see *Controls while it plays*); *Magnet* places a magnet block; *Wall* and *Platform* stay put.
 
 | Stuff | |
 |---|---|
@@ -119,6 +123,28 @@ Select a **joint** (✋ tap it) to tune it in Properties:
 
 Every material has its own sound when it hits something: knock, boing, clang, tink, squish, and a crash when glass breaks.
 The 🧪 **Lab** example shows them all, plus an upward wind.
+
+**Controls while it plays:**
+- **Grab and throw:** press on anything that moves, drag it and let go – it flies off with the speed of your swipe.
+  Drag on empty space to look around; pinch or scroll to zoom. **Space** plays / pauses, **Esc** stops.
+- **Tap your own 🔘 buttons** to press them (a challenge's buttons still have to be pressed by things).
+- **Keys for motors and rockets:** select a motor or rocket, press *Properties*, and under **Keys** press *Set key*, then
+  the key you want (arrow keys, letters or numbers). A *Back key* turns the motor (or pushes the rocket) the other way.
+  *How* picks what the key does:
+
+  | How | What happens |
+  |---|---|
+  | Hold – rolls free | runs while the key is held; when you let go it turns freely (cars) |
+  | Hold – stays put | runs while the key is held; when you let go it holds still (arms, cranes) |
+  | Tap: on / off | each press switches it on or off; the back key flips it |
+
+  A key can work several motors at once (→ drives both wheels of a car). Each keyed motor or rocket shows its keys on a
+  little label, lit while the key is held.
+- **On-screen buttons:** while it plays, every key the world uses also appears as a big button at the bottom of the
+  screen (← → on the left, the rest on the right), so it works on tablets and phones without a keyboard.
+- Motors can have bend limits like pins: the 🎰 **Pinball** example's flippers swing up while ← / → are held and fall back
+  to their stop when you let go. The 🕹️ **Drive me** example is a car with ← → and an ↑ jump rocket, and the
+  **Drive home** challenge is won by driving. Keys are kept in share links, so a friend can drive your machine too.
 
 **Machines move as one:** a placed part is one piece. ✋ drags the whole car, ⟲ ⟳ turn it, 🗑 and 🧽 delete all of it, and
 📋 **Copy** makes another one next to it (works on any shape too). ✂️ **Take apart** splits it into loose pieces to tinker with.
@@ -231,7 +257,7 @@ src/gallery.js     (old "My worlds" storage – no longer used; safe to delete)
 src/sound.js       Synthesized sound effects (Web Audio, no sound files)
 src/vendor/        qrcode-generator (MIT, Kazuhiko Arase)
 public/            App icons, manifest and service worker (offline support)
-tests/regress.py   End-to-end test suite (177 checks)
+tests/regress.py   End-to-end test suite (201 checks)
 tests/devices.py   Layout check on iPad and iPhone sizes (no overflow, touch targets ≥ 44 px, touch works)
 ```
 
@@ -246,7 +272,7 @@ message). Things that fall off the edge of the world are removed while playing a
 `tests/regress.py` drives the real app in a browser and checks every feature: the start page, projects (autosave,
 rename, duplicate, delete, reopen, files), the Back button, guides and the tour, all tools, undo/redo, Play/Stop,
 the inspector, water, breaking joints, buttons and wires, all eight challenges (not winnable by doing nothing, winnable
-with the intended trick), blocked tools, the tutorial, graph and forces, every material and wind, all parts and group moves/copies, selecting several things and saving your own parts, snapping, lining up and arrow keys, shortcut keys, the Inspector and its checks, rods and linkages (hand-built and ready-made), pens, moving pins, rope ends and rod ends, gears (hand-made and ready-made, speeds and directions), the categories and every new tool (pulley, lever, wheel, gear, wall, platform, triangle, circle, magnet, car), the Properties panel (position, angle, size, joint settings, mass, density, friction, bounciness, gravity scale, start speed), share links, pinch-zoom, smooth camera,
+with the intended trick), blocked tools, the tutorial, graph and forces, every material and wind, all parts and group moves/copies, selecting several things and saving your own parts, snapping, lining up and arrow keys, shortcut keys, the Inspector and its checks, rods and linkages (hand-built and ready-made), pens, moving pins, rope ends and rod ends, gears (hand-made and ready-made, speeds and directions), key controls (hold, stays put, on/off, rockets, on-screen buttons, tapping buttons, the pinball and the driving challenge), the categories and every new tool (ragdoll, pulley, lever, wheel, gear, wall, platform, triangle, circle, magnet, car), the Properties panel (position, angle, size, joint settings, mass, density, friction, bounciness, gravity scale, start speed), share links, pinch-zoom, smooth camera,
 limits, and every button.
 
 ```bash
@@ -271,6 +297,11 @@ git commit -m "Physix"
 git remote add origin https://github.com/<you>/physix-js.git
 git push -u origin main
 ```
+
+**Link previews.** `public/og.png` is the picture shown when someone posts a Physix link (WhatsApp, Slack, Discord, X,
+Facebook). `vite.config.js` writes the site's full address into the preview tags at build time: on Vercel it uses your
+production domain by itself; to set it yourself (for example after adding your own domain) add an environment variable
+`SITE_URL=https://your-domain` in the Vercel project settings.
 
 Then on vercel.com: **Add New → Project → import the repo → Deploy**. Vercel detects Vite by itself.
 

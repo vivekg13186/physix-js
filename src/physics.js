@@ -15,7 +15,7 @@ const GEAR_GROUP = -30001; // gears never bump into each other: meshing gears ar
 const MESH_SLACK = 0.15;   // how far from a perfect fit two gears may sit and still mesh
 const findRod = (scene, id) => scene.bodies.some((b) => b.id === id && b.rod);
 export const SENSOR_KINDS = new Set(['water', 'goal', 'star', 'button', 'wind']);
-const WATER_DENSITY = 1.2;  // a bit denser than "Normal", so normal stuff just floats
+export const WATER_DENSITY = 1.2;  // a bit denser than "Normal", so normal stuff just floats
 export const BREAK_FORCE = { glue: 140, rope: 110, spring: 140, hinge: 180, motor: 220, pulley: 200 };
 const SHATTER_SPEED = 7;      // glass breaks when it hits something this hard (m/s change)
 const MAGNET_RANGE = 7;       // metres
@@ -30,6 +30,8 @@ export const propsOf = (sb) => {
   return { density: sb.density ?? m.density, friction: sb.friction ?? m.friction, restitution: sb.restitution ?? m.restitution };
 };
 const densityOf = (b) => propsOf(b.getUserData() || {}).density;
+const KEY_ORDER = ['ArrowLeft', 'ArrowRight', 'ArrowUp', 'ArrowDown'];
+const keyOrder = (k) => (KEY_ORDER.includes(k) ? KEY_ORDER.indexOf(k) : 10 + k.charCodeAt(0));
 export const rocketForce = (mass) => 15 * mass; // 1.5× its own weight: enough to lift off
 
 export class Physics {
@@ -51,6 +53,7 @@ export class Physics {
     this.off = new Set();        // motors/rockets that are switched off
     this.flipped = new Set();    // motors/rockets running the other way
     this.pressCount = new Map(); // button id -> how many things are touching it
+    this.keysDown = new Set();   // control keys held right now (keyboard or the on-screen buttons)
     this.forceLog = new Map();   // planck body -> { rocket, water, wind, magnet: {x,y} } from the last step
     this.onShatter = null;       // (world point) when glass breaks
     this.stickQueue = [];        // sticky contacts to turn into welds after the step
@@ -76,6 +79,7 @@ export class Physics {
     this.off.clear();
     this.flipped.clear();
     this.pressCount.clear();
+    this.keysDown.clear();
     this.world = new World({ gravity: { x: 0, y: scene.gravity ? -10 : 0 } });
     this.anchor = this.world.createBody();
     this.bodies.clear();
@@ -224,7 +228,52 @@ export class Physics {
       const btn = this.bodies.get(w.from)?.getUserData();
       if (btn?.kind === 'button' && (btn.action ?? 'start') === 'start') this.off.add(w.to);
     }
+    // motors and rockets worked by keys wait for their key
+    for (const c of this.controlled()) this.off.add(c.id);
     for (const id of this.jointsById.keys()) this.refreshMotor(id);
+  }
+
+  // ---------- ⌨️ keys: motors and rockets that a key works while it plays ----------
+  // a motor has key (its own way) and keyBack (the other way); a rocket has key (and keyBack: push backwards)
+  controlled() {
+    const out = [];
+    for (const j of this.scene.joints) if (j.kind === 'motor' && (j.key || j.keyBack) && this.jointsById.has(j.id)) out.push(j);
+    for (const t of this.scene.thrusters) if ((t.key || t.keyBack) && this.bodies.has(t.body)) out.push(t);
+    return out;
+  }
+  // the keys in this world, each with what it works (for the on-screen buttons)
+  controlKeys() {
+    const keys = new Set();
+    for (const c of this.controlled()) for (const k of [c.key, c.keyBack]) if (k) keys.add(k);
+    return [...keys].sort((a, b) => keyOrder(a) - keyOrder(b));
+  }
+  hasKey(k) { return this.controlled().some((c) => c.key === k || c.keyBack === k); }
+  keyDown(k) {
+    if (this.keysDown.has(k)) return;
+    this.keysDown.add(k);
+    for (const c of this.controlled()) {
+      if ((c.keyMode || 'hold') !== 'toggle') continue;
+      if (c.key === k) this.off.has(c.id) ? this.off.delete(c.id) : this.off.add(c.id);
+      if (c.keyBack === k) {
+        // the back key turns it on going the other way, or flips it while it runs
+        if (this.off.has(c.id)) { this.off.delete(c.id); this.flipped.add(c.id); }
+        else this.flipped.has(c.id) ? this.flipped.delete(c.id) : this.flipped.add(c.id);
+      }
+    }
+    this.applyKeys();
+  }
+  keyUp(k) { if (this.keysDown.delete(k)) this.applyKeys(); }
+  releaseKeys() { if (this.keysDown.size) { this.keysDown.clear(); this.applyKeys(); } }
+  applyKeys() {
+    for (const c of this.controlled()) {
+      if ((c.keyMode || 'hold') !== 'toggle') {
+        const fwd = !!c.key && this.keysDown.has(c.key), back = !!c.keyBack && this.keysDown.has(c.keyBack);
+        if (fwd || back) this.off.delete(c.id); else this.off.add(c.id);
+        if (back && !fwd) this.flipped.add(c.id); else this.flipped.delete(c.id);
+      }
+      this.refreshMotor(c.id);
+      const b = this.bodies.get(c.body); if (b) b.setAwake(true);
+    }
   }
 
   // ---------- "when → then" ----------
@@ -252,8 +301,10 @@ export class Physics {
   refreshMotor(id) {
     const j = this.jointsById.get(id), sj = j?.getUserData();
     if (!sj || sj.kind !== 'motor') return;
-    j.enableMotor(!this.off.has(id));
-    j.setMotorSpeed((sj.speed ?? -6) * (this.flipped.has(id) ? -1 : 1) * (j.swapSign || 1));
+    // "hold still" motors keep their place when switched off (an arm doesn't flop down)
+    const brake = this.off.has(id) && sj.keyMode === 'brake';
+    j.enableMotor(!this.off.has(id) || brake);
+    j.setMotorSpeed(brake ? 0 : (sj.speed ?? -6) * (this.flipped.has(id) ? -1 : 1) * (j.swapSign || 1));
     j.getBodyA().setAwake(true); j.getBodyB().setAwake(true);
   }
 
@@ -306,10 +357,25 @@ export class Physics {
     const swap = (sj.kind === 'hinge' || sj.kind === 'motor') && isGear(A) && !isGear(B);
     const [RA, RB] = swap ? [B, A] : [A, B], sign = swap ? -1 : 1;
     switch (sj.kind) {
-      case 'hinge':
-        j = new RevoluteJoint({}, RA, RB, pA); break;
-      case 'motor':
-        j = new RevoluteJoint({ enableMotor: true, motorSpeed: (sj.speed ?? -6) * sign, maxMotorTorque: sj.torque ?? MOTOR_TORQUE }, RA, RB, pA); break;
+      case 'hinge': {
+        // a pin can have bend limits (like an elbow) and some stiffness (friction in the joint)
+        const def = {};
+        if (Array.isArray(sj.limit)) {
+          const [lo, hi] = swap ? [-sj.limit[1], -sj.limit[0]] : sj.limit;
+          Object.assign(def, { enableLimit: true, lowerAngle: lo, upperAngle: hi });
+        }
+        if (sj.stiff > 0) Object.assign(def, { enableMotor: true, motorSpeed: 0, maxMotorTorque: sj.stiff });
+        j = new RevoluteJoint(def, RA, RB, pA); break;
+      }
+      case 'motor': {
+        const def = { enableMotor: true, motorSpeed: (sj.speed ?? -6) * sign, maxMotorTorque: sj.torque ?? MOTOR_TORQUE };
+        // a motor can have bend limits too (a pinball flipper swings between two stops)
+        if (Array.isArray(sj.limit)) {
+          const [lo, hi] = swap ? [-sj.limit[1], -sj.limit[0]] : sj.limit;
+          Object.assign(def, { enableLimit: true, lowerAngle: lo, upperAngle: hi });
+        }
+        j = new RevoluteJoint(def, RA, RB, pA); break;
+      }
       case 'glue':
         j = new WeldJoint({}, A, B, pA); break;
       case 'spring': // stiffness = how many times a second it bounces; damping 0 = bounces forever, 1 = no bounce

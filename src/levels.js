@@ -130,6 +130,32 @@ export const LEVELS = [
     },
   },
   {
+    id: 'drive', title: 'Drive home', icon: '🕹️',
+    goalText: 'Drive the 👑 car to the 🎯 flag! Hold → to go, ← to back up (or use the buttons at the bottom)',
+    make() {
+      const keys = { key: 'ArrowRight', keyBack: 'ArrowLeft', keyMode: 'hold' };
+      const car = hero(box(-12, 2.2, 3.2, 0.7, 'heavy', '#ff6b6b'));
+      const w1 = lock(circle(-13.1, 1.3, 0.65, 'rubber', '#444b5a')), w2 = lock(circle(-10.9, 1.3, 0.65, 'rubber', '#444b5a'));
+      return level('drive', {
+        goalText: this.goalText,
+        blockedTools: ['rocket', 'motor', 'car', 'wheel'],
+        bodies: [
+          car, w1, w2,
+          lock(line(-6, 0, [{ x: 0, y: 0 }, { x: 4, y: 1.6 }, { x: 8, y: 0 }])),           // a hill
+          lock(line(6, 0, [{ x: 0, y: 0 }, { x: 5, y: 2.2 }])),                           // a jump…
+          wall(16.5, 0.3, 3, 0.6, '#a1785a'),                                           // …over a log
+          lock(line(22, 0, [{ x: 0, y: 0 }, { x: 6, y: 2.4 }, { x: 13, y: 2.4 }])),       // up onto the top
+          lock(goal(32, 3.9, 3, 3)), wall(33.7, 3.9, 0.4, 3),
+          lock(star(-2, 2.6)), lock(star(14, 4.2)), lock(star(26, 3.6)),
+        ],
+        joints: [
+          joint('motor', car.id, { x: -1.1, y: -0.9 }, w1.id, { x: 0, y: 0 }, { speed: -8, ...keys }),
+          joint('motor', car.id, { x: 1.1, y: -0.9 }, w2.id, { x: 0, y: 0 }, { speed: -8, ...keys }),
+        ],
+      });
+    },
+  },
+  {
     id: 'space', title: 'Space trip', icon: '🌌',
     goalText: 'No gravity up here! Float the 👑 ball over to the 🎯 space station',
     make() {

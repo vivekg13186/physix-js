@@ -2,14 +2,15 @@
 // gravity scale and the speed it starts with. Values not set here come from the thing's material.
 //
 // Physix is flat (2D). Density is shown in kg/m³ (water = 1000, so lighter things float); mass in kg is
-// density × the shape's area, as if every shape were a slab 1 mm thick. Typing a mass sets the density.
-import { $, state, physics, commit, findBody, findJoint, findRocket, flash, onUpdateUI, transformPieces } from './app.js';
+// density × the shape's area, as if every shape were a slab 1.2 mm thick. Typing a mass sets the density.
+import { $, state, physics, commit, findBody, findJoint, findRocket, flash, onUpdateUI, transformPieces, keyLabel, normKey, CONTROL_KEY } from './app.js';
 import { MATERIALS, gearRadius, gearTeethFor } from './scene.js';
 import { gearAxlesFollow } from './input.js';
-import { SENSOR_KINDS, propsOf, MOTOR_TORQUE, SPRING, BREAK_FORCE } from './physics.js';
+import { SENSOR_KINDS, propsOf, MOTOR_TORQUE, SPRING, BREAK_FORCE, WATER_DENSITY } from './physics.js';
 import { signedArea } from './geometry.js';
 
-const KG_M3 = 1000; // shown density = Box2D density × 1000
+// shown density in kg/m³: scaled so Physix water reads 1000, as real water does (lighter floats, heavier sinks)
+const KG_M3 = 1000 / WATER_DENSITY;
 const OWN = ['density', 'friction', 'restitution', 'gravityScale', 'vx', 'vy'];
 
 // What the panel edits: everything picked with Select, or the one selected thing.
@@ -50,6 +51,47 @@ function jointTarget() {
   const t = findRocket(state.selectedJointId);
   return t ? { type: 'rocket', t } : null;
 }
+// ⌨️ the keys that work a motor or rocket while it plays
+const MODES = [['hold', 'Hold – rolls free'], ['brake', 'Hold – stays put'], ['toggle', 'Tap: on / off']];
+function keySection(x, isMotor) {
+  const keyRow = (field, label) => `<div class="prop"><label>${label}</label><span class="keyset">`
+    + `<button class="key-btn${x[field] ? ' set' : ''}" data-keyfor="${field}">${x[field] ? keyLabel(x[field]) : 'Set key'}</button>`
+    + (x[field] ? `<button class="text-btn key-clear" data-keyclear="${field}" title="No key">×</button>` : '') + '</span></div>';
+  const modes = isMotor ? MODES : MODES.filter(([m]) => m !== 'brake');
+  const mode = x.keyMode || 'hold';
+  return '<div class="sec">Keys</div>'
+    + keyRow('key', isMotor ? 'Key' : 'Key')
+    + keyRow('keyBack', isMotor ? 'Back key' : 'Back key')
+    + ((x.key || x.keyBack) ? `<div class="prop"><label>How</label><select data-key="keyMode">${modes.map(([m, l]) => `<option value="${m}"${m === mode ? ' selected' : ''}>${l}</option>`).join('')}</select></div>` : '')
+    + `<p class="panel-help">Press Play, then hold the key to make it ${isMotor ? 'turn (the back key turns it the other way)' : 'push (the back key pushes the other way)'}.
+      ${isMotor ? '<b>Rolls free</b>: when you let go it turns freely, like a car coasting. <b>Stays put</b>: when you let go it holds still, good for arms and cranes. ' : ''}<b>On / off</b>: each press switches it.
+      On a tablet, buttons for the keys show up at the bottom. Arrow keys, letters and numbers work.</p>`;
+}
+// waiting for the next key press to set one
+let catching = null;
+function catchKey(field, btn, apply) {
+  stopCatching();
+  btn.textContent = 'Press a key…';
+  btn.classList.add('catching');
+  const onKey = (e) => {
+    e.preventDefault(); e.stopImmediatePropagation();
+    const k = normKey(e.key);
+    if (k === 'Escape') { stopCatching(); renderProps(true); return; }
+    if (k === 'Backspace' || k === 'Delete') { stopCatching(); apply(field, null); return; }
+    if (!CONTROL_KEY.test(k)) { flash('⌨️ Use an arrow key, a letter or a number (Space starts and pauses)'); return; }
+    stopCatching(); apply(field, k);
+  };
+  const onDown = (e) => { if (e.target !== btn) { stopCatching(); renderProps(true); } };
+  window.addEventListener('keydown', onKey, true);
+  window.addEventListener('pointerdown', onDown, true);
+  catching = () => { window.removeEventListener('keydown', onKey, true); window.removeEventListener('pointerdown', onDown, true); };
+}
+function stopCatching() { catching?.(); catching = null; }
+function setKey(x, field, k) {
+  if (k) x[field] = k; else delete x[field];
+  if (!x.key && !x.keyBack) delete x.keyMode;
+}
+
 const distOf = (j) => {
   const a = physics.anchorPoint(j.a, j.la), b = physics.anchorPoint(j.b, j.lb);
   return a && b ? Math.hypot(a.x - b.x, a.y - b.y) : 1;
@@ -64,7 +106,8 @@ function renderJoint(box, tgt, force) {
     const t = tgt.t;
     html = `<div class="props-head"><b>Rocket</b></div><div class="sec">Push</div>`
       + row('power', 'Power', fmt(t.power ?? 1), { min: 0, max: 5, step: 0.1, slider: true, own: t.power != null && t.power !== 1 })
-      + '<p class="panel-help">1 pushes with 1.5× the weight of the shape it is on – enough to lift off. 0 is off, 5 is very strong.</p>';
+      + '<p class="panel-help">1 pushes with 1.5× the weight of the shape it is on – enough to lift off. 0 is off, 5 is very strong.</p>'
+      + keySection(t, false);
   } else {
     const j = tgt.j, names = { hinge: 'Pin', motor: 'Motor', glue: 'Glue', spring: 'Spring', rope: 'Rope', pulley: 'Pulley' };
     html = `<div class="props-head"><b>${names[j.kind] || 'Joint'}</b></div>`;
@@ -87,9 +130,20 @@ function renderJoint(box, tgt, force) {
         + row('rpm', 'Speed', fmt(Math.abs(sp) * RPM, 0), { min: 0, max: 480, step: 5, unit: 'rpm', slider: true, own: j.speed != null })
         + `<div class="prop"><label>Turns</label><select data-key="dir"><option value="cw"${sp < 0 ? ' selected' : ''}>clockwise ↻</option><option value="ccw"${sp >= 0 ? ' selected' : ''}>anticlockwise ↺</option></select></div>`
         + row('torque', 'Strength', fmt(j.torque ?? MOTOR_TORQUE, 0), { min: 10, max: 10000, step: 10, unit: 'N·m', own: j.torque != null })
-        + '<p class="panel-help">Speed in turns per minute. Strength is how hard it can turn: a weak motor stalls on a hill.</p>';
+        + '<p class="panel-help">Speed in turns per minute. Strength is how hard it can turn: a weak motor stalls on a hill.</p>'
+        + keySection(j, true);
     }
-    if (j.kind === 'hinge' || j.kind === 'glue' || j.kind === 'pulley') html += '<p class="panel-help">Nothing to tune here except whether it can break.</p>';
+    if (j.kind === 'hinge') {
+      const lim = Array.isArray(j.limit);
+      html += '<div class="sec">Bending</div>'
+        + `<label class="check"><input type="checkbox" data-key="limited"${lim ? ' checked' : ''}> Limit how far it bends</label>`
+        + (lim ? row('lo', 'Back to', fmt((j.limit[0] * 180) / Math.PI, 0), { min: -360, max: 0, step: 5, unit: '°' })
+              + row('hi', 'Forward to', fmt((j.limit[1] * 180) / Math.PI, 0), { min: 0, max: 360, step: 5, unit: '°' }) : '')
+        + row('stiff', 'Stiffness', fmt(j.stiff ?? 0, 1), { min: 0, max: 50, step: 0.5, unit: 'N·m', slider: true, own: j.stiff > 0 })
+        + `<p class="panel-help">Limits stop it bending past an angle, measured from how it is now – like a knee or an elbow.
+          Stiffness makes it hard to turn: 0 swings freely, higher holds its pose.</p>`;
+    }
+    if (j.kind === 'glue' || j.kind === 'pulley') html += '<p class="panel-help">Nothing to tune here except whether it can break.</p>';
     html += `<div class="sec">Breaking</div><label class="check"><input type="checkbox" data-key="breakable"${j.breakable ? ' checked' : ''}> Breakable – snaps above ${BREAK_FORCE[j.kind] ?? 150} N</label>`;
     if (j.kind === 'spring' || j.kind === 'rope' || j.kind === 'motor') html += `<div class="props-foot"><button id="props-reset" class="text-btn">Reset to normal</button></div>`;
   }
@@ -97,6 +151,10 @@ function renderJoint(box, tgt, force) {
   wireInputs(box, applyJoint);
   box.querySelector('select[data-key="dir"]')?.addEventListener('change', (e) => applyJoint('dir', e.target.value));
   box.querySelector('input[data-key="breakable"]')?.addEventListener('change', (e) => applyJoint('breakable', e.target.checked));
+  box.querySelector('input[data-key="limited"]')?.addEventListener('change', (e) => applyJoint('limited', e.target.checked));
+  box.querySelector('select[data-key="keyMode"]')?.addEventListener('change', (e) => applyJoint('keyMode', e.target.value));
+  box.querySelectorAll('[data-keyfor]').forEach((b) => { b.onclick = () => catchKey(b.dataset.keyfor, b, applyJoint); });
+  box.querySelectorAll('[data-keyclear]').forEach((b) => { b.onclick = () => applyJoint(b.dataset.keyclear, null); });
   const reset = $('props-reset');
   if (reset) reset.onclick = () => { commit(() => { const j = findJoint(tgt.j.id); ['stiffness', 'damping', 'length', 'torque'].forEach((k) => delete j[k]); if (j.kind === 'motor') j.speed = Math.sign(j.speed ?? -6) * 6 || -6; }); renderProps(true); };
 }
@@ -105,8 +163,11 @@ function applyJoint(key, v) {
   const tgt = jointTarget();
   if (!tgt) return;
   commit((s) => {
-    if (tgt.type === 'rocket') { const t = s.thrusters.find((x) => x.id === tgt.t.id); if (key === 'power') t.power = clamp(v, 0, 5); return; }
-    const j = s.joints.find((x) => x.id === tgt.j.id);
+    const x = tgt.type === 'rocket' ? s.thrusters.find((t) => t.id === tgt.t.id) : s.joints.find((jj) => jj.id === tgt.j.id);
+    if (key === 'key' || key === 'keyBack') { setKey(x, key, v); return; }
+    if (key === 'keyMode') { x.keyMode = v; return; }
+    if (tgt.type === 'rocket') { if (key === 'power') x.power = clamp(v, 0, 5); return; }
+    const j = x;
     if (key === 'stiffness') j.stiffness = clamp(v, 0.1, 30);
     if (key === 'damping') j.damping = clamp(v, 0, 1);
     if (key === 'length') j.length = clamp(v, 0.05, 100);
@@ -114,6 +175,12 @@ function applyJoint(key, v) {
     if (key === 'dir') j.speed = Math.abs(j.speed ?? -6) * (v === 'cw' ? -1 : 1);
     if (key === 'torque') j.torque = clamp(v, 1, 100000);
     if (key === 'breakable') { if (v) j.breakable = true; else delete j.breakable; }
+    if (key === 'limited') { if (v) j.limit = [-Math.PI / 2, Math.PI / 2]; else delete j.limit; }
+    if ((key === 'lo' || key === 'hi') && j.limit) {
+      const a = (clamp(v, -360, 360) * Math.PI) / 180;
+      if (key === 'lo') j.limit[0] = Math.min(a, j.limit[1]); else j.limit[1] = Math.max(a, j.limit[0]);
+    }
+    if (key === 'stiff') { if (v > 0) j.stiff = clamp(v, 0, 10000); else delete j.stiff; }
   });
   renderProps(true);
 }

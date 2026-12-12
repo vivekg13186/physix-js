@@ -4,7 +4,22 @@
   <meta charset="UTF-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1, user-scalable=no, viewport-fit=cover" />
   <title>Physix – Physics Playground</title>
-  <meta name="description" content="A physics playground: build machines, press play, see what happens." />
+  <meta name="description" content="A free physics sandbox for curious kids: build machines with gears, linkages, motors and ragdolls, press play and see what happens. Runs in any browser – no install, no account." />
+  <!-- link previews (WhatsApp, Slack, Discord, X, Facebook, LinkedIn). __SITE_URL__ is filled in at build time (vite.config.js) -->
+  <link rel="canonical" href="__SITE_URL__/" />
+  <meta property="og:type" content="website" />
+  <meta property="og:site_name" content="Physix" />
+  <meta property="og:title" content="Physix – build machines, press play, see what happens" />
+  <meta property="og:description" content="A free physics sandbox that runs in any browser. Gears, linkages, ragdolls and challenges. No install, no account." />
+  <meta property="og:url" content="__SITE_URL__/" />
+  <meta property="og:image" content="__SITE_URL__/og.png" />
+  <meta property="og:image:width" content="1200" />
+  <meta property="og:image:height" content="630" />
+  <meta property="og:image:alt" content="Physix: a walking Strandbeest, a gear car carrying a ragdoll, a ramp, dominoes and a gear train" />
+  <meta name="twitter:card" content="summary_large_image" />
+  <meta name="twitter:title" content="Physix – build machines, press play, see what happens" />
+  <meta name="twitter:description" content="A free physics sandbox that runs in any browser. No install, no account." />
+  <meta name="twitter:image" content="__SITE_URL__/og.png" />
   <meta name="theme-color" content="#f3f5f8" />
   <link rel="manifest" href="/manifest.webmanifest" />
   <link rel="icon" type="image/png" href="/icons/icon-192.png" />
@@ -126,6 +141,7 @@
       <button id="btn-zoom-home" class="icon-btn" data-icon="scan" title="Back to the start view"></button>
     </div>
     <div id="hint"></div>
+    <div id="controls" hidden></div>
     <div id="level-banner" hidden></div>
 
     <!-- what you can do with the selected thing -->

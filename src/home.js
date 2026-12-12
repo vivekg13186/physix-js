@@ -14,6 +14,7 @@ import { closeFlyout, closeViewMenu } from './ui.js';
 import { icon } from './icons.js';
 
 const EXAMPLES = [
+  ['drive', 'Drive it with the arrow keys'], ['pinball', 'Flip the flippers with ← and →'],
   ['car', 'A car with two motors'], ['dominoes', 'Knock them all down'], ['pool', 'Things that float and sink'],
   ['lab', 'Every kind of stuff to try'], ['cradle', 'Balls that pass on a swing'],
 ];

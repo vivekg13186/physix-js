@@ -93,6 +93,9 @@ export function onDown(e) {
   if (e.button === 1 || e.button === 2) { startPan(screen); return; }
 
   if (state.mode === 'run') {
+    // tap one of your own 🔘 buttons to press it (a challenge's buttons have to be pressed by things)
+    const btn = physics.bodiesAt(p, tolerance()).map((b) => b.getUserData()).find((sb) => sb?.kind === 'button' && !sb.locked);
+    if (btn) { physics.buttonTouched(btn, +1); gesture = { type: 'press', btn }; return; }
     const hit = physics.bodiesAt(p, tolerance()).find((b) => b.isDynamic() && !b.getUserData()?.locked);
     if (hit) { physics.grab(hit, p); gesture = { type: 'grab' }; }
     else startPan(screen);
@@ -194,9 +197,10 @@ export function onDown(e) {
       placePulley(sp, solid(hits));
       break;
     case 'car':
-      state.partId = 'car';
+    case 'ragdoll':
+      state.partId = state.tool;
       gesture = { type: 'part', p: sp, snap };
-      state.preview = { kind: 'part', bodies: buildPart('car', sp.x, sp.y).bodies };
+      state.preview = { kind: 'part', bodies: buildPart(state.tool, sp.x, sp.y).bodies };
       break;
     case 'pen':
       gesture = { type: 'pen', points: [p] };
@@ -384,6 +388,7 @@ export function endGesture(e) {
 
   switch (g.type) {
     case 'grab': physics.release(); break;
+    case 'press': physics.buttonTouched(g.btn, -1); break;
     case 'move':
       if (g.moved) {
         const pos = g.body.getPosition();

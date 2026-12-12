@@ -28,7 +28,38 @@ function jansenLeg(t) {
   return { A, B, C, D, E, F, G };
 }
 
+// A floppy person seen from the side, facing right. Its pins bend only the way a body does,
+// with a little stiffness so it slumps instead of flapping. Arms and legs pass through each other.
+export function ragdoll(x, y, colors = {}) {
+  const g = ghost(uid()), S = 1.4; // S scales the whole person (about 3.4 m tall)
+  const skin = colors.skin || '#f2c29b', shirt = colors.shirt || '#4d96ff', pants = colors.pants || '#37474f';
+  const dark = (c) => '#' + c.slice(1).match(/../g).map((h) => Math.round(parseInt(h, 16) * 0.8).toString(16).padStart(2, '0')).join('');
+  const part = (cx, cy, w, h, color) => g(box(x + cx * S, y + cy * S, w * S, h * S, 'normal', color));
+  // back arm and leg first (drawn behind), then the body, then the front ones
+  const backThigh = part(0, 0.93, 0.26, 0.62, dark(pants)), backShin = part(0, 0.32, 0.22, 0.64, dark(pants));
+  const backUpper = part(0, 1.83, 0.2, 0.56, dark(shirt)), backLower = part(0, 1.32, 0.18, 0.52, dark(skin));
+  const pelvis = part(0, 1.38, 0.42, 0.36, pants), chest = part(0, 1.86, 0.46, 0.62, shirt);
+  const head = g(circle(x + 0.02 * S, y + 2.44 * S, 0.27 * S, 'normal', skin));
+  const thigh = part(0, 0.93, 0.26, 0.62, pants), shin = part(0, 0.32, 0.22, 0.64, pants);
+  const upper = part(0, 1.83, 0.2, 0.56, shirt), lower = part(0, 1.32, 0.18, 0.52, skin);
+  const P = (x0, y0) => ({ x: x + x0 * S, y: y + y0 * S });
+  const pin = (A, B, p, limit, stiff = 3) => pinAt('hinge', A, B, p, { limit, stiff, quiet: true });
+  // angles: + bends forward (anticlockwise, facing right), - bends backward
+  const legs = (th, sh) => [pin(pelvis, th, P(0, 1.22), [-0.5, 2.0]), pin(th, sh, P(0, 0.63), [-2.3, 0])];
+  const arms = (up, lo) => [pin(chest, up, P(0, 2.07), [-1.2, 3.0], 2), pin(up, lo, P(0, 1.56), [0, 2.4], 1.5)];
+  return {
+    bodies: [backThigh, backShin, backUpper, backLower, pelvis, chest, head, thigh, shin, upper, lower],
+    joints: [
+      pin(pelvis, chest, P(0, 1.56), [-0.4, 0.5], 6),
+      pin(chest, head, P(0, 2.17), [-0.6, 0.6], 2),
+      ...legs(backThigh, backShin), ...legs(thigh, shin),
+      ...arms(backUpper, backLower), ...arms(upper, lower),
+    ],
+  };
+}
+
 export const PARTS = [
+  { id: 'ragdoll', title: 'Ragdoll', icon: '🧍', make: (x, y) => ragdoll(x, y) },
   {
     id: 'car', title: 'Car', icon: '🚗',
     make(x, y) {
@@ -37,8 +68,9 @@ export const PARTS = [
       return {
         bodies: [body, w1, w2],
         joints: [
-          joint('motor', body.id, { x: -1.1, y: -0.9 }, w1.id, { x: 0, y: 0 }, { speed: -8 }),
-          joint('motor', body.id, { x: 1.1, y: -0.9 }, w2.id, { x: 0, y: 0 }, { speed: -8 }),
+          // drive it with the arrow keys (or the buttons at the bottom of the screen)
+          joint('motor', body.id, { x: -1.1, y: -0.9 }, w1.id, { x: 0, y: 0 }, { speed: -8, key: 'ArrowRight', keyBack: 'ArrowLeft', keyMode: 'hold' }),
+          joint('motor', body.id, { x: 1.1, y: -0.9 }, w2.id, { x: 0, y: 0 }, { speed: -8, key: 'ArrowRight', keyBack: 'ArrowLeft', keyMode: 'hold' }),
         ],
       };
     },

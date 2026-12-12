@@ -62,6 +62,7 @@ export function render(ctx, canvas, cam, physics, state) {
     if (sb?.kind === 'star' && !(state.mode === 'run' && state.collected.has(sb.id))) drawStar(ctx, sb, px, state.time);
   }
   for (let j = physics.world.getJointList(); j; j = j.getNext()) drawJoint(ctx, j, px, state, physics);
+  drawKeyBadges(ctx, physics, px);
   if (state.forcesOn && state.mode === 'run') drawForces(ctx, physics, px);
   if (state.preview) drawPreview(ctx, state.preview, px);
 
@@ -370,6 +371,28 @@ function drawStar(ctx, sb, px, time) {
   ctx.restore();
 }
 
+// ⌨️ a little key cap beside each motor or rocket worked by keys (lit while its key is held)
+const KEY_GLYPH = { ArrowLeft: '←', ArrowRight: '→', ArrowUp: '↑', ArrowDown: '↓' };
+function drawKeyBadges(ctx, physics, px) {
+  for (const c of physics.controlled()) {
+    const at = c.body ? physics.rocketPose(c)?.p : physics.jointsById.get(c.id)?.getAnchorA();
+    if (!at) continue;
+    const keys = [c.key, c.keyBack].filter(Boolean);
+    const ord = ['ArrowLeft', 'ArrowRight', 'ArrowUp', 'ArrowDown'];
+    const text = [...keys].sort((a, b) => (ord.indexOf(a) + 9) % 9 - (ord.indexOf(b) + 9) % 9).map((k) => KEY_GLYPH[k] || k.toUpperCase()).join(' ');
+    const lit = keys.some((k) => physics.keysDown.has(k));
+    ctx.save();
+    ctx.translate(at.x, at.y); ctx.scale(px, -px); // screen pixels, y down, centred on the pin
+    ctx.font = '700 13px Inter, system-ui, sans-serif';
+    const w = ctx.measureText(text).width + 12, h = 20, x = 14, y = -34;
+    ctx.fillStyle = lit ? '#2563eb' : 'rgba(255,255,255,0.92)'; ctx.strokeStyle = lit ? '#1e40af' : '#94a3b8'; ctx.lineWidth = 1;
+    ctx.beginPath(); ctx.roundRect ? ctx.roundRect(x, y, w, h, 6) : ctx.rect(x, y, w, h); ctx.fill(); ctx.stroke();
+    ctx.fillStyle = lit ? '#fff' : '#0f172a'; ctx.textBaseline = 'middle';
+    ctx.fillText(text, x + 6, y + h / 2 + 1);
+    ctx.restore();
+  }
+}
+
 function drawRocket(ctx, physics, t, px, state) {
   const r = physics.rocketPose(t);
   if (!r) return;
@@ -578,6 +601,8 @@ function drawJoint(ctx, j, px, state, physics) {
   if (sj.breakable) ctx.setLineDash([6 * px, 4 * px]);
   switch (sj.kind) {
     case 'hinge':
+      // a ragdoll's joints are small dots while building and hidden while it plays
+      if (sj.quiet) { if (state.mode === 'edit') { ctx.fillStyle = 'rgba(38,50,56,0.55)'; ctx.beginPath(); ctx.arc(a.x, a.y, 2.5 * px, 0, Math.PI * 2); ctx.fill(); } break; }
       ring(ctx, a, 7 * px, '#ffffff', '#263238', px); break;
     case 'motor': {
       ring(ctx, a, 8 * px, '#ffb300', '#5d4037', px);

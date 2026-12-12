@@ -180,4 +180,54 @@ export const TEMPLATES = {
       return s;
     },
   },
+
+  drive: {
+    label: 'Drive me', icon: '🕹️',
+    make() {
+      // a car you drive with the arrow keys: → forward, ← back, ↑ a rocket under it to jump
+      const s = emptyScene();
+      const body = box(0, 2.2, 3.2, 0.7, 'heavy', '#4d96ff');
+      const w1 = circle(-1.1, 1.3, 0.65, 'rubber', '#444b5a'), w2 = circle(1.1, 1.3, 0.65, 'rubber', '#444b5a');
+      const keys = { key: 'ArrowRight', keyBack: 'ArrowLeft', keyMode: 'hold' };
+      s.bodies.push(body, w1, w2);
+      s.joints.push(
+        joint('motor', body.id, { x: -1.1, y: -0.9 }, w1.id, { x: 0, y: 0 }, { speed: -8, ...keys }),
+        joint('motor', body.id, { x: 1.1, y: -0.9 }, w2.id, { x: 0, y: 0 }, { speed: -8, ...keys }),
+      );
+      s.thrusters.push({ ...rocket(body.id, { x: 0, y: 0 }, { x: 0, y: 1 }), power: 1.3, key: 'ArrowUp', keyMode: 'hold' });
+      // a bump, a jump and a wall of boxes to crash into
+      s.bodies.push(line(6, 0, [{ x: 0, y: 0 }, { x: 4, y: 1.2 }, { x: 8, y: 0 }]));
+      s.bodies.push(line(19, 0, [{ x: 0, y: 0 }, { x: 5, y: 2 }]));
+      for (let c = 0; c < 2; c++) for (let r = 0; r < 4; r++) s.bodies.push(box(34 + c * 1.05, 0.5 + r, 1, 1, 'light', PALETTE[(c + r) % PALETTE.length]));
+      s.followId = body.id; // camera follows the car
+      return s;
+    },
+  },
+
+  pinball: {
+    label: 'Pinball', icon: '🎰',
+    make() {
+      // ← and → flip the flippers: keep the ball bouncing up among the bumpers
+      const s = emptyScene();
+      const wall = (pts) => line(0, 0, pts, '#5d4037');
+      s.bodies.push(
+        wall([{ x: -2.45, y: 2.75 }, { x: -7, y: 5 }, { x: -7, y: 10.6 }, { x: -4.8, y: 12.6 }, { x: 4.8, y: 12.6 }, { x: 7, y: 10.6 }, { x: 7, y: 5 }, { x: 2.45, y: 2.75 }]),
+      );
+      for (const [x, y, r] of [[-3, 8, 0.7], [3, 8, 0.7], [0, 10.2, 0.8], [0, 6.2, 0.5]]) s.bodies.push({ ...circle(x, y, r, 'bouncy', '#f15bb5'), fixed: true });
+      for (const [x, y] of [[-5, 9.8], [5, 9.8], [-2, 11.6], [2, 11.6], [0, 8.1]]) s.bodies.push(star(x, y));
+      const ball = { ...circle(4.2, 11.5, 0.35, 'metal', '#b0bec5'), gravityScale: 0.6 };
+      s.bodies.push(ball);
+      // the flippers: motors that swing up while the key is held and fall back when it is let go
+      const fl = 2.1, a0 = 0.45, piv = 2.55, py = 2.6;
+      const left = box(-piv + (fl / 2) * Math.cos(-a0), py + (fl / 2) * Math.sin(-a0), fl, 0.32, 'normal', '#4d96ff', -a0);
+      const right = box(piv - (fl / 2) * Math.cos(-a0), py + (fl / 2) * Math.sin(-a0), fl, 0.32, 'normal', '#4d96ff', a0);
+      s.bodies.push(left, right);
+      const flip = { keyMode: 'hold', torque: 3000 };
+      s.joints.push(
+        joint('motor', null, { x: -piv, y: py }, left.id, { x: -fl / 2, y: 0 }, { speed: 14, key: 'ArrowLeft', limit: [0, 0.9], ...flip }),
+        joint('motor', null, { x: piv, y: py }, right.id, { x: fl / 2, y: 0 }, { speed: -14, key: 'ArrowRight', limit: [-0.9, 0], ...flip }),
+      );
+      return s;
+    },
+  },
 };

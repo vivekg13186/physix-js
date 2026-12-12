@@ -32,7 +32,7 @@ export const GROUPS = [
   { id: 'shapes', label: 'Shapes', tools: ['circle', 'box', 'peg', 'triangle', 'draw'] },
   { id: 'structures', label: 'Structures', tools: ['wall', 'platform', 'pen'] },
   { id: 'mechanical', label: 'Mechanical', tools: ['gear', 'pulley', 'lever', 'spring', 'hinge', 'rope', 'rod', 'glue', 'marker'] },
-  { id: 'vehicles', label: 'Vehicles', tools: ['car', 'wheel', 'motor', 'rocket'] },
+  { id: 'vehicles', label: 'Vehicles', tools: ['car', 'ragdoll', 'wheel', 'motor', 'rocket'] },
   { id: 'forces', label: 'Forces', tools: ['magnet', 'wind', 'water'], actions: ['gravity'] },
   { id: 'materials', label: 'Materials', tools: [], materials: true },
   { id: 'game', label: 'Game', tools: ['goal', 'star', 'button', 'wire'] },
@@ -53,7 +53,8 @@ export const TOOLS = [
   { id: 'gear',   icon: '⚙️', label: 'Gear', ic: 'cog', desc: 'Turns on a pin; gears that touch turn each other', key: 'c', hint: 'Tap for a gear (drag for a bigger one) – put it right next to another gear and they mesh' },
   { id: 'pulley', icon: '🛞', label: 'Pulley', ic: 'pulley', desc: 'A rope over a wheel: one side up, one side down', key: 'o', hint: 'Tap the first thing, then where the wheel hangs, then the second thing' },
   { id: 'lever',  icon: '⚖️', label: 'Lever', ic: 'lever', desc: 'A plank that tips on a pivot', key: 'j', hint: 'Drag to draw the plank – it tips on a pivot under its middle' },
-  { id: 'car',    icon: '🚗', label: 'Car', ic: 'car', desc: 'A car with two motor wheels', key: '', hint: 'Tap where the car should go' },
+  { id: 'car',    icon: '🚗', label: 'Car', ic: 'car', desc: 'A car you drive with the arrow keys', key: '', hint: 'Tap where the car should go – then press Play and hold → to drive' },
+  { id: 'ragdoll', icon: '🧍', label: 'Ragdoll', ic: 'ragdoll', desc: 'A floppy person to drop, throw and crash', key: 'u', hint: 'Tap where the ragdoll should stand – then press Play and fling it with ✋' },
   { id: 'wheel',  icon: '🛞', label: 'Wheel', ic: 'wheel', desc: 'Tap a shape to give it a wheel on an axle', key: 'h', hint: 'Tap on a shape to put a wheel there (drag for a bigger wheel) – add a Motor to make it drive' },
   { id: 'magnet', icon: '🧲', label: 'Magnet', ic: 'magnet', desc: 'A magnet block: pulls metal', key: 'z', hint: 'Tap for a magnet (drag to size it) – it pulls metal and other magnets' },
   { id: 'draw',   icon: '🖍️', label: 'Draw', ic: 'brush', desc: 'Any shape you draw falls and rolls',   key: 'd', alt: '4', hint: 'Draw any shape with your finger – it will fall and roll!' },
@@ -240,6 +241,12 @@ export function resetRun() {
   $('win').hidden = true;
 }
 
+// ---------------------------------------------------------------- ⌨️ control keys
+// keys are stored as KeyboardEvent.key: arrows by name, letters and digits in lower case
+export const normKey = (k) => (k.length === 1 ? k.toLowerCase() : k);
+export const keyLabel = (k) => ({ ArrowLeft: '←', ArrowRight: '→', ArrowUp: '↑', ArrowDown: '↓' }[k] || String(k).toUpperCase());
+export const CONTROL_KEY = /^(Arrow(Left|Right|Up|Down)|[a-z0-9])$/;
+
 // ---------------------------------------------------------------- play / stop
 export function togglePlay() {
   if (state.mode === 'edit') {
@@ -252,6 +259,8 @@ export function togglePlay() {
     state.paused = false;
     state.selectedId = null;
     state.selectedJointId = null;
+    const keys = physics.controlKeys();
+    if (keys.length) flash(`⌨️ Hold ${keys.map(keyLabel).join(' ')} to drive – or tap the buttons below`);
   } else {
     state.paused = !state.paused;
   }
@@ -298,7 +307,11 @@ export function updateHint() {
     if (j && !j.locked) msg = j.kind === 'hinge' || j.kind === 'motor' ? 'Drag the pin to move it' : 'Drag an end to move it to another spot';
   }
   if (t.id === 'hand' && state.selectedId && findBody(state.selectedId)?.rod) msg = 'Drag a blue dot at the end to stretch or turn the rod';
-  if (state.mode === 'run') msg = state.paused ? '⏸ Paused – press Play to keep going' : (TOOLS[0].runHint);
+  if (state.mode === 'run') {
+    const keys = physics.controlKeys();
+    msg = state.paused ? '⏸ Paused – press Play to keep going'
+      : keys.length ? `⌨️ Hold ${keys.map(keyLabel).join(' ')} to control it` : TOOLS[0].runHint;
+  }
   $('hint').textContent = msg;
 }
 
