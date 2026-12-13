@@ -1,7 +1,7 @@
 // Offline support: keep a copy of the app so it works without internet.
 // Pages: try the network first (so updates arrive), fall back to the saved copy.
 // Everything else (scripts, styles, icons): use the saved copy, refresh it in the background.
-const CACHE = 'physix-v1';
+const CACHE = 'physix-v2';
 const CORE = ['/', '/manifest.webmanifest', '/icons/icon-192.png', '/icons/icon-512.png'];
 
 self.addEventListener('install', (e) => {
@@ -18,7 +18,9 @@ self.addEventListener('activate', (e) => {
 
 self.addEventListener('fetch', (e) => {
   const req = e.request;
-  if (req.method !== 'GET' || new URL(req.url).origin !== location.origin) return;
+  const url = new URL(req.url);
+  if (req.method !== 'GET' || url.origin !== location.origin) return;
+  if (url.pathname.startsWith('/_vercel/')) return; // Vercel's analytics: always from the network, never kept
 
   if (req.mode === 'navigate') {
     e.respondWith(

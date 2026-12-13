@@ -314,6 +314,12 @@ Facebook). `vite.config.js` writes the site's full address into the preview tags
 production domain by itself; to set it yourself (for example after adding your own domain) add an environment variable
 `SITE_URL=https://your-domain` in the Vercel project settings.
 
+**Visitor counts (Vercel Web Analytics).** `src/main.js` loads Vercel Web Analytics (the `@vercel/analytics` package):
+it counts page views and visitors without cookies. To start seeing numbers, open the project on vercel.com, go to
+**Analytics** and press **Enable**, then deploy again. It stays off on `localhost` and with `?debug` (tests), and the
+`#…` part of a link (where shared worlds live) is left out of what is counted. The offline cache (`public/sw.js`) never
+keeps Vercel's `/_vercel/…` files. After pulling this change, run `npm install` once.
+
 Then on vercel.com: **Add New → Project → import the repo → Deploy**. Vercel detects Vite by itself.
 
 **Option B – straight from your computer:**

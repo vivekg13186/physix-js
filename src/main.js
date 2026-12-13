@@ -15,6 +15,14 @@ import { setScene } from './app.js';
 import { TEMPLATES, emptyScene } from './scene.js';
 import { loadFromHash } from './worlds.js';
 import { frame, resize } from './loop.js';
+import { inject } from '@vercel/analytics';
+
+// 📊 Vercel Web Analytics: counts visits, no cookies. Off on your own computer and in tests.
+// Shared worlds travel in the link's #… part, so it is left out of the page address that is counted.
+const testing = ['localhost', '127.0.0.1', '[::1]'].includes(location.hostname) || new URLSearchParams(location.search).has('debug');
+if (!testing) {
+  inject({ beforeSend: (event) => ({ ...event, url: event.url.split('#')[0] }) });
+}
 
 buildUI();
 setupHome();
